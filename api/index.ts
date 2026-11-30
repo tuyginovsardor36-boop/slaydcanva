@@ -1,8 +1,6 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
-import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
-import net from 'node:net';
 import path from 'node:path';
 import express from 'express';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
@@ -10,7 +8,6 @@ import PptxGenJS from 'pptxgenjs';
 import { Document, Paragraph, TextRun, HeadingLevel, AlignmentType, Packer } from 'docx';
 import { jsPDF } from 'jspdf';
 import {
-  AdminProjectRow,
   AppPricingSettings,
   DEFAULT_PRICING_SETTINGS,
   DbBroadcastLog,
@@ -44,11 +41,9 @@ import {
   dbGetOrCreateUser,
   dbGetPaymentOrder,
   dbGetProjectById,
-  dbGetProjectByIdAdmin,
   dbGetSetting,
   dbGetUserDetailAdmin,
   dbGetUserFileById,
-  dbListAllProjectsAdmin,
   dbListAllUserFilesAdmin,
   dbListAuditLogs,
   dbListBroadcastLogs,
@@ -6471,122 +6466,7 @@ app.get('/api/admin/users/:id/detail', async (req, res) => {
     const kvFiles = (await kvGet<DbUserFileRecord[]>(`user_files:${tid}`)) || [];
     detail.files = kvFiles;
   }
-  if (!detail.projects || detail.projects.length === 0) {
-    const kvProj = await kvGet<{
-      id: string;
-      title: string;
-      mode: 'pptx' | 'word' | 'pdf';
-      pptxPages?: unknown[];
-      pdfPages?: unknown[];
-      updatedAt: number;
-    }>(`tg_project:${tid}:default`);
-    if (kvProj) {
-      detail.projects = [
-        {
-          id: kvProj.id,
-          title: kvProj.title,
-          mode: kvProj.mode || 'pptx',
-          pptxCount: Array.isArray(kvProj.pptxPages) ? kvProj.pptxPages.length : 0,
-          pdfCount: Array.isArray(kvProj.pdfPages) ? kvProj.pdfPages.length : 0,
-          updatedAt: kvProj.updatedAt || Date.now(),
-        },
-      ];
-    }
-  }
   res.json({ ok: true, detail });
-});
-
-app.get('/api/admin/projects', async (req, res) => {
-  const ctx = await requireStaffSession(req, res, 'users');
-  if (!ctx) return;
-  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-  const mode = typeof req.query.mode === 'string' ? req.query.mode.trim().toLowerCase() : '';
-  const dbProjects = await dbListAllProjectsAdmin(250, q, mode);
-  if (dbProjects !== null) {
-    res.json({ ok: true, projects: dbProjects });
-    return;
-  }
-  const users = (await dbListUsersAdmin('', 180)) || [];
-  const allKv = await Promise.all(
-    users.map(async (u) => {
-      const p = await kvGet<{
-        id: string;
-        title: string;
-        mode: 'pptx' | 'word' | 'pdf';
-        pptxPages?: unknown[];
-        pdfPages?: unknown[];
-        updatedAt: number;
-      }>(`tg_project:${u.telegramId}:default`);
-      if (!p) return null;
-      return {
-        id: p.id,
-        telegramId: u.telegramId,
-        userFirstName: u.firstName,
-        userUsername: u.username,
-        title: p.title,
-        mode: p.mode || 'pptx',
-        pptxCount: Array.isArray(p.pptxPages) ? p.pptxPages.length : 0,
-        pdfCount: Array.isArray(p.pdfPages) ? p.pdfPages.length : 0,
-        updatedAt: p.updatedAt || Date.now(),
-      } as AdminProjectRow;
-    })
-  );
-  const queryLower = q.toLowerCase();
-  const filtered = allKv
-    .filter((p): p is AdminProjectRow => Boolean(p))
-    .filter((p) => {
-      if (mode && mode !== 'all' && p.mode !== mode) return false;
-      if (!queryLower) return true;
-      return (
-        p.title.toLowerCase().includes(queryLower) ||
-        p.telegramId.toLowerCase().includes(queryLower) ||
-        (p.userFirstName || '').toLowerCase().includes(queryLower) ||
-        (p.userUsername || '').toLowerCase().includes(queryLower)
-      );
-    })
-    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
-    .slice(0, 250);
-  res.json({ ok: true, projects: filtered });
-});
-
-app.get('/api/admin/users/:id/projects/:projectId', async (req, res) => {
-  const ctx = await requireStaffSession(req, res, 'users');
-  if (!ctx) return;
-  const tid = String(req.params.id || '').trim();
-  const projectId = String(req.params.projectId || '').trim();
-  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(projectId)) {
-    res.status(400).json({ error: "Noto'g'ri loyiha ID." });
-    return;
-  }
-  let project = /^\d{3,20}$/.test(tid) ? await dbGetProjectById(tid, projectId) : null;
-  if (!project) {
-    project = await dbGetProjectByIdAdmin(projectId);
-  }
-  if (!project && /^\d{3,20}$/.test(tid)) {
-    const kvProj = await kvGet<{
-      id: string;
-      title: string;
-      mode: 'pptx' | 'word' | 'pdf';
-      pptxPages: unknown[];
-      pdfPages: unknown[];
-      pdfOrientation: 'portrait' | 'landscape';
-      wordDoc: Record<string, unknown>;
-      tolovgoMode: 'live' | 'test';
-      updatedAt: number;
-    }>(`tg_project:${tid}:default`);
-    if (kvProj && kvProj.id === projectId) {
-      project = {
-        ...kvProj,
-        telegramId: tid,
-        createdAt: kvProj.updatedAt || Date.now(),
-      };
-    }
-  }
-  if (!project) {
-    res.status(404).json({ error: 'Loyiha topilmadi.' });
-    return;
-  }
-  res.json({ ok: true, project });
 });
 
 app.get('/api/admin/files', async (req, res) => {
@@ -6640,186 +6520,6 @@ app.get('/api/admin/files/:id/download', async (req, res) => {
     return;
   }
   sendBinaryFileResponse(res, resolved.fileName, resolved.mimeType, resolved.buffer);
-});
-
-app.post('/api/admin/users/:id/files/:fileId/send-telegram', async (req, res) => {
-  const ctx = await requireStaffSession(req, res, 'users');
-  if (!ctx) return;
-  const tid = String(req.params.id || '').trim();
-  const fileId = String(req.params.fileId || '').trim();
-  if (!/^\d{3,20}$/.test(tid) || !/^[a-zA-Z0-9_-]{4,80}$/.test(fileId)) {
-    res.status(400).json({ error: "Noto'g'ri foydalanuvchi yoki fayl ID." });
-    return;
-  }
-  if (!getTelegramBotToken()) {
-    res.status(503).json({ error: 'TELEGRAM_BOT_TOKEN sozlanmagan.' });
-    return;
-  }
-  const resolved = await resolveSavedUserFile(fileId, tid);
-  if (!resolved || resolved.record.telegramId !== tid) {
-    res.status(404).json({ error: 'Fayl topilmadi.' });
-    return;
-  }
-  if (!resolved.buffer || resolved.buffer.length === 0) {
-    res.status(404).json({ error: 'Fayl tarkibi topilmadi, loyihadan qayta yuboring.' });
-    return;
-  }
-  const dbUser = (await dbGetUserDetailAdmin(tid))?.user || null;
-  const kvUser = dbUser ? null : await kvGet<TgUserAccount>(`tg_user:${tid}`);
-  const chatId = dbUser?.chatId || kvUser?.chatId || tid;
-  const sent = await telegramSendDocument(
-    chatId,
-    resolved.fileName,
-    resolved.mimeType,
-    resolved.buffer,
-    `📄 ${resolved.fileName} — SlaydCanva orqali yuborildi`
-  );
-  if (!sent.ok) {
-    res.status(502).json({ error: sent.description || 'Telegram botga yuborishda xatolik.' });
-    return;
-  }
-  await dbMarkUserFileSentTelegram(fileId, true);
-  const prevFiles = (await kvGet<DbUserFileRecord[]>(`user_files:${tid}`)) || [];
-  await kvSet(
-    `user_files:${tid}`,
-    prevFiles.map((f) => (f.id === fileId ? { ...f, sentToTelegram: true } : f))
-  );
-  await dbAppendAuditLog({
-    id: `aud_rf_${Date.now().toString(36)}`,
-    actorId: ctx.user.telegramId,
-    action: 'staff_remote_send_file',
-    targetId: tid,
-    details: `${resolved.fileName} mijoz botiga yuborildi`,
-  });
-  res.json({ ok: true });
-});
-
-app.post(
-  '/api/admin/users/:id/send-file',
-  express.raw({ type: 'application/octet-stream', limit: '15mb' }),
-  async (req, res) => {
-    const ctx = await requireStaffSession(req, res, 'users');
-    if (!ctx) return;
-    const tid = String(req.params.id || '').trim();
-    if (!/^\d{3,20}$/.test(tid)) {
-      res.status(400).json({ error: "Noto'g'ri foydalanuvchi ID." });
-      return;
-    }
-    if (!getTelegramBotToken()) {
-      res.status(503).json({ error: 'TELEGRAM_BOT_TOKEN sozlanmagan.' });
-      return;
-    }
-    const dbUser = (await dbGetUserDetailAdmin(tid))?.user || null;
-    const kvUser = dbUser ? null : await kvGet<TgUserAccount>(`tg_user:${tid}`);
-    if (!dbUser && !kvUser) {
-      res.status(404).json({ error: 'Foydalanuvchi topilmadi.' });
-      return;
-    }
-    const targetProfile: TgUserProfile = {
-      telegramId: tid,
-      chatId: dbUser?.chatId || kvUser?.chatId || tid,
-      firstName: dbUser?.firstName || kvUser?.firstName || 'Mijoz',
-      lastName: dbUser?.lastName || kvUser?.lastName,
-      username: dbUser?.username || kvUser?.username,
-    };
-    const decodeHeader = (h: string | string[] | undefined) => {
-      const val = Array.isArray(h) ? h[0] : h;
-      if (!val) return undefined;
-      try {
-        return decodeURIComponent(val).trim();
-      } catch {
-        return val.trim();
-      }
-    };
-    const rawFileName = decodeHeader(req.headers['x-file-name']) || '';
-    const fileBuffer = Buffer.isBuffer(req.body) ? (req.body as Buffer) : undefined;
-    const result = await saveAndMaybeSendUserFile({
-      user: targetProfile,
-      rawFileName,
-      fileBuffer,
-      caption: decodeHeader(req.headers['x-file-caption']),
-      serviceId: decodeHeader(req.headers['x-service-id']),
-      serviceTitle: decodeHeader(req.headers['x-service-title']),
-      sendToTelegram: true,
-      forceTelegram: true,
-    });
-    if (!result.ok) {
-      res.status(result.statusCode || 400).json({ error: result.error });
-      return;
-    }
-    await dbAppendAuditLog({
-      id: `aud_rp_${Date.now().toString(36)}`,
-      actorId: ctx.user.telegramId,
-      action: 'staff_remote_send_project',
-      targetId: tid,
-      details: `${result.file?.fileName || rawFileName} · bot=${result.sentToTelegram ? 'ok' : 'err'}`,
-    });
-    res.json({
-      ok: true,
-      file: result.file,
-      sentToTelegram: Boolean(result.sentToTelegram),
-      telegramError: result.telegramError,
-    });
-  }
-);
-
-app.post('/api/admin/users/:id/impersonate', async (req, res) => {
-  const ctx = await requireStaffSession(req, res, 'users');
-  if (!ctx) return;
-  const tid = String(req.params.id || '').trim();
-  if (!/^\d{3,20}$/.test(tid)) {
-    res.status(400).json({ error: "Noto'g'ri foydalanuvchi ID." });
-    return;
-  }
-  if (isTelegramAdmin(tid) && ctx.staff.role !== 'super_admin') {
-    res.status(403).json({ error: 'Super Admin hisobiga kirish taqiqlangan.' });
-    return;
-  }
-  const dbUser = (await dbGetUserDetailAdmin(tid))?.user || null;
-  const kvUser = dbUser ? null : await kvGet<TgUserAccount>(`tg_user:${tid}`);
-  if (!dbUser && !kvUser) {
-    res.status(404).json({ error: 'Foydalanuvchi topilmadi.' });
-    return;
-  }
-  const targetProfile: TgUserProfile = {
-    telegramId: tid,
-    chatId: dbUser?.chatId || kvUser?.chatId || tid,
-    firstName: dbUser?.firstName || kvUser?.firstName || 'Foydalanuvchi',
-    lastName: dbUser?.lastName || kvUser?.lastName,
-    username: dbUser?.username || kvUser?.username,
-  };
-  const account = await getTgUserAccount(targetProfile);
-  const impersonationToken = signToken(
-    {
-      kind: 'session',
-      tid: targetProfile.telegramId,
-      cid: targetProfile.chatId,
-      fn: targetProfile.firstName,
-      ln: targetProfile.lastName || '',
-      un: targetProfile.username || '',
-      imp: ctx.user.telegramId,
-    },
-    2 * 60 * 60 * 1000
-  );
-  await dbAppendAuditLog({
-    id: `aud_imp_${Date.now().toString(36)}`,
-    actorId: ctx.user.telegramId,
-    action: 'staff_impersonate_user',
-    targetId: tid,
-    details: `Masofaviy boshqaruv: ${targetProfile.firstName} (${tid}) hisobiga kirildi`,
-  });
-  res.json({
-    ok: true,
-    sessionToken: impersonationToken,
-    user: {
-      ...targetProfile,
-      autoSendFiles: account.autoSendFiles,
-      notifyOnActivity: account.notifyOnActivity,
-      referralCount: account.referralCount,
-      isBanned: account.isBanned,
-    },
-    account,
-  });
 });
 
 app.post('/api/admin/users/:id/crm', async (req, res) => {
@@ -7950,251 +7650,6 @@ app.post('/api/support/messages', async (req, res) => {
   res.json({ ok: true, ticket, message: savedMsg });
 });
 
-function isPrivateOrReservedIp(ip: string): boolean {
-  const clean = ip.replace(/^::ffff:/i, '').trim().toLowerCase();
-  if (net.isIPv4(clean)) {
-    const parts = clean.split('.').map((p) => Number(p));
-    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
-    const [a, b] = parts;
-    if (a === 0 || a === 10 || a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    if (a === 100 && b >= 64 && b <= 127) return true;
-    if (a >= 224) return true;
-    return false;
-  }
-  if (net.isIPv6(clean)) {
-    if (clean === '::' || clean === '::1') return true;
-    if (clean.startsWith('fc') || clean.startsWith('fd') || clean.startsWith('fe80')) return true;
-    return false;
-  }
-  return true;
-}
-
-async function fetchSafePublicImageBuffer(
-  rawUrl: string,
-  maxBytes = 5_000_000
-): Promise<{ buffer: Buffer; mimeType: string } | null> {
-  try {
-    const parsed = new URL(rawUrl);
-    if (parsed.protocol !== 'https:') return null;
-    const host = parsed.hostname.trim().toLowerCase();
-    if (
-      !host ||
-      host === 'localhost' ||
-      host.endsWith('.localhost') ||
-      host.endsWith('.local') ||
-      host.endsWith('.internal')
-    ) {
-      return null;
-    }
-    if (net.isIP(host)) {
-      if (isPrivateOrReservedIp(host)) return null;
-    } else {
-      const resolved = await dns.lookup(host, { all: true }).catch(() => []);
-      if (!resolved.length || resolved.some((entry) => isPrivateOrReservedIp(entry.address))) {
-        return null;
-      }
-    }
-
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 6500);
-    try {
-      const response = await fetch(parsed.toString(), {
-        method: 'GET',
-        redirect: 'error',
-        signal: ctrl.signal,
-        headers: {
-          'User-Agent': WIKIMEDIA_USER_AGENT,
-          Accept: 'image/png,image/jpeg,image/webp,image/*,*/*;q=0.8',
-        },
-      });
-      if (!response.ok) return null;
-      const contentType = String(response.headers.get('content-type') || '')
-        .split(';')[0]
-        .trim()
-        .toLowerCase();
-      if (!contentType.startsWith('image/')) return null;
-      const declaredLen = Number(response.headers.get('content-length') || '0');
-      if (declaredLen > maxBytes) return null;
-      const arrayBuf = await response.arrayBuffer();
-      if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > maxBytes) return null;
-      return {
-        buffer: Buffer.from(arrayBuf),
-        mimeType: contentType,
-      };
-    } finally {
-      clearTimeout(timer);
-    }
-  } catch {
-    return null;
-  }
-}
-
-async function resolveServerImageDataUri(
-  src: unknown,
-  cache: Map<string, string>
-): Promise<string | null> {
-  if (typeof src !== 'string') return null;
-  const trimmed = src.trim();
-  if (!trimmed) return null;
-  if (trimmed.startsWith('data:image/') && !trimmed.startsWith('data:image/svg+xml')) {
-    return trimmed;
-  }
-  if (!trimmed.startsWith('https://')) {
-    return null;
-  }
-  if (cache.has(trimmed)) {
-    const cached = cache.get(trimmed)!;
-    return cached || null;
-  }
-  const fetched = await fetchSafePublicImageBuffer(trimmed);
-  if (!fetched || fetched.mimeType === 'image/svg+xml') {
-    cache.set(trimmed, '');
-    return null;
-  }
-  const dataUri = `data:${fetched.mimeType};base64,${fetched.buffer.toString('base64')}`;
-  cache.set(trimmed, dataUri);
-  return dataUri;
-}
-
-function cleanHexServer(color: unknown, fallback = '0F172A'): string {
-  if (typeof color !== 'string' || !color || color === 'transparent') return fallback;
-  const cleaned = color.replace('#', '').trim().toUpperCase().slice(0, 6);
-  return /^[0-9A-F]{6}$/.test(cleaned) ? cleaned : fallback;
-}
-
-function mapExportFontServer(cssFont: unknown): string {
-  const val = typeof cssFont === 'string' ? cssFont.toLowerCase() : '';
-  if (val.includes('times')) return 'Times New Roman';
-  if (val.includes('jakarta')) return 'Calibri';
-  if (val.includes('georgia')) return 'Georgia';
-  if (val.includes('mono') || val.includes('jetbrains')) return 'Courier New';
-  return 'Arial';
-}
-
-async function buildPptxBufferFromPages(
-  pages: unknown[],
-  title: string
-): Promise<Buffer> {
-  const pptx = new PptxGenJS();
-  pptx.layout = 'LAYOUT_16x9';
-  pptx.title = title || 'SlaydCanva Taqdimot';
-
-  const scaleX = 10 / 960;
-  const scaleY = 5.625 / 540;
-  const imageCache = new Map<string, string>();
-  const safePages = pages.slice(0, 40);
-
-  for (const rawPage of safePages) {
-    if (!rawPage || typeof rawPage !== 'object') continue;
-    const page = rawPage as Record<string, unknown>;
-    const slide = pptx.addSlide();
-
-    const bgImageUri = await resolveServerImageDataUri(page.backgroundImage, imageCache);
-    if (bgImageUri) {
-      slide.background = { data: bgImageUri };
-    } else {
-      slide.background = { color: cleanHexServer(page.background, 'FFFFFF') };
-    }
-
-    const elements = Array.isArray(page.elements) ? page.elements : [];
-    for (const rawEl of elements) {
-      if (!rawEl || typeof rawEl !== 'object') continue;
-      const el = rawEl as Record<string, unknown>;
-      const rawX = Number(el.x) || 0;
-      const rawY = Number(el.y) || 0;
-      const rawW = Number(el.width) || 40;
-      const rawH = Number(el.height) || 24;
-      const x = Number((rawX * scaleX).toFixed(3));
-      const y = Number((rawY * scaleY).toFixed(3));
-      const w = Math.max(0.05, Number((rawW * scaleX).toFixed(3)));
-      const h = Math.max(0.03, Number((rawH * scaleY).toFixed(3)));
-
-      if (el.type === 'text') {
-        const fontPt = Math.max(7, Math.round((Number(el.fontSize) || 18) * 0.75));
-        const alignRaw = el.textAlign;
-        const align: 'left' | 'center' | 'right' =
-          alignRaw === 'center' || alignRaw === 'right' ? alignRaw : 'left';
-        slide.addText(typeof el.text === 'string' ? el.text : '', {
-          x,
-          y,
-          w,
-          h,
-          fontFace: mapExportFontServer(el.fontFamily),
-          fontSize: fontPt,
-          bold: el.fontWeight === 'bold',
-          italic: el.fontStyle === 'italic',
-          underline: el.textDecoration === 'underline' ? { style: 'sng' } : undefined,
-          align,
-          valign: 'top',
-          color: cleanHexServer(el.color, '0F172A'),
-          margin: typeof el.padding === 'number' ? el.padding * 0.01 : 0.04,
-          wrap: true,
-        });
-      } else if (el.type === 'rect') {
-        const radius = Number(el.borderRadius) || 0;
-        const hasRadius = radius > 0;
-        const shapeType = hasRadius ? pptx.ShapeType.roundRect : pptx.ShapeType.rect;
-        const strokeColor = typeof el.stroke === 'string' ? el.stroke : '';
-        const strokeWidth = Number(el.strokeWidth) || 0;
-        const hasStroke = Boolean(strokeColor && strokeColor !== 'transparent' && strokeWidth > 0);
-        const fillColor = typeof el.fill === 'string' ? el.fill : '';
-        slide.addShape(shapeType, {
-          x,
-          y,
-          w,
-          h,
-          fill:
-            fillColor && fillColor !== 'transparent'
-              ? { color: cleanHexServer(fillColor, 'E2E8F0') }
-              : undefined,
-          line: hasStroke
-            ? { color: cleanHexServer(strokeColor, 'CBD5E1'), pt: Math.max(0.5, strokeWidth || 1) }
-            : { color: cleanHexServer(fillColor, 'E2E8F0'), width: 0 },
-          rectRadius: hasRadius ? Math.min(0.4, radius / 40) : undefined,
-        });
-      } else if (el.type === 'circle') {
-        const strokeColor = typeof el.stroke === 'string' ? el.stroke : '';
-        const strokeWidth = Number(el.strokeWidth) || 0;
-        const hasStroke = Boolean(strokeColor && strokeColor !== 'transparent' && strokeWidth > 0);
-        const fillColor = typeof el.fill === 'string' ? el.fill : '';
-        slide.addShape(pptx.ShapeType.ellipse, {
-          x,
-          y,
-          w,
-          h,
-          fill:
-            fillColor && fillColor !== 'transparent'
-              ? { color: cleanHexServer(fillColor, 'DBEAFE') }
-              : undefined,
-          line: hasStroke
-            ? { color: cleanHexServer(strokeColor, '2563EB'), pt: Math.max(0.5, strokeWidth || 1) }
-            : { color: cleanHexServer(fillColor, 'DBEAFE'), width: 0 },
-        });
-      } else if (el.type === 'image' && el.src) {
-        const imgUri = await resolveServerImageDataUri(el.src, imageCache);
-        if (imgUri) {
-          slide.addImage({
-            data: imgUri,
-            x,
-            y,
-            w,
-            h,
-          });
-        }
-      }
-    }
-  }
-
-  const output = await pptx.write({ outputType: 'nodebuffer' });
-  if (Buffer.isBuffer(output)) return output;
-  if (output instanceof Uint8Array) return Buffer.from(output);
-  if (output instanceof ArrayBuffer) return Buffer.from(new Uint8Array(output));
-  return Buffer.from(String(output), 'binary');
-}
-
 function getSafeFileCachePath(fileId: string): string | null {
   if (!/^[a-zA-Z0-9_-]{4,80}$/.test(fileId)) return null;
   const target = path.resolve(FILES_CACHE_DIR, `${fileId}.bin`);
@@ -8274,8 +7729,7 @@ async function resolveSavedUserFile(
 async function saveAndMaybeSendUserFile(params: {
   user: TgUserProfile;
   rawFileName: string;
-  fileBase64?: string;
-  fileBuffer?: Buffer;
+  fileBase64: string;
   caption?: string;
   serviceId?: string;
   serviceTitle?: string;
@@ -8299,26 +7753,23 @@ async function saveAndMaybeSendUserFile(params: {
     };
   }
 
-  let buf: Buffer;
-  if (params.fileBuffer && Buffer.isBuffer(params.fileBuffer)) {
-    buf = params.fileBuffer;
-  } else {
-    const rawB64 = params.fileBase64 || '';
-    const cleanBase64 = rawB64.includes(',') ? rawB64.split(',').pop() || '' : rawB64;
-    if (!cleanBase64) {
-      return { ok: false, statusCode: 400, error: "Fayl ma'lumoti bo'sh." };
-    }
-    const approxBytes = Math.floor((cleanBase64.length * 3) / 4);
-    if (approxBytes <= 0 || approxBytes > MAX_TG_DOCUMENT_BYTES) {
-      return {
-        ok: false,
-        statusCode: 413,
-        error: 'Fayl hajmi ruxsat etilgan 15 MB chegaradan oshdi.',
-      };
-    }
-    buf = Buffer.from(cleanBase64, 'base64');
+  const cleanBase64 = params.fileBase64.includes(',')
+    ? params.fileBase64.split(',').pop() || ''
+    : params.fileBase64;
+  if (!cleanBase64) {
+    return { ok: false, statusCode: 400, error: "Fayl ma'lumoti bo'sh." };
   }
 
+  const approxBytes = Math.floor((cleanBase64.length * 3) / 4);
+  if (approxBytes <= 0 || approxBytes > MAX_TG_DOCUMENT_BYTES) {
+    return {
+      ok: false,
+      statusCode: 413,
+      error: 'Fayl hajmi ruxsat etilgan 15 MB chegaradan oshdi.',
+    };
+  }
+
+  const buf = Buffer.from(cleanBase64, 'base64');
   if (buf.length === 0 || buf.length > MAX_TG_DOCUMENT_BYTES) {
     return { ok: false, statusCode: 413, error: 'Fayl hajmi ruxsat etilgan chegaradan oshdi.' };
   }
@@ -8408,69 +7859,34 @@ app.get('/api/files', async (req, res) => {
   res.json({ ok: true, files, projects });
 });
 
-app.post(
-  '/api/files/save',
-  express.raw({ type: 'application/octet-stream', limit: '15mb' }),
-  async (req, res) => {
-    const user = getAuthenticatedTelegramUser(req);
-    if (!user) {
-      res.status(401).json({ error: 'Telegram autentifikatsiyasi talab qilinadi.' });
-      return;
-    }
-    const isRawBinary = Buffer.isBuffer(req.body);
-    const decodeHeader = (h: string | string[] | undefined) => {
-      const val = Array.isArray(h) ? h[0] : h;
-      if (!val) return undefined;
-      try {
-        return decodeURIComponent(val).trim();
-      } catch {
-        return val.trim();
-      }
-    };
-    const result = await saveAndMaybeSendUserFile({
-      user,
-      rawFileName: isRawBinary
-        ? decodeHeader(req.headers['x-file-name']) || ''
-        : typeof req.body?.fileName === 'string'
-          ? req.body.fileName.trim()
-          : '',
-      fileBuffer: isRawBinary ? (req.body as Buffer) : undefined,
-      fileBase64: !isRawBinary && typeof req.body?.fileBase64 === 'string' ? req.body.fileBase64.trim() : undefined,
-      caption: isRawBinary
-        ? decodeHeader(req.headers['x-file-caption'])
-        : typeof req.body?.caption === 'string'
-          ? req.body.caption
-          : undefined,
-      serviceId: isRawBinary
-        ? decodeHeader(req.headers['x-service-id'])
-        : typeof req.body?.serviceId === 'string'
-          ? req.body.serviceId
-          : undefined,
-      serviceTitle: isRawBinary
-        ? decodeHeader(req.headers['x-service-title'])
-        : typeof req.body?.serviceTitle === 'string'
-          ? req.body.serviceTitle
-          : undefined,
-      sendToTelegram: isRawBinary
-        ? req.headers['x-send-telegram'] !== 'false'
-        : req.body?.sendToTelegram !== false,
-      forceTelegram: isRawBinary
-        ? req.headers['x-force-telegram'] === 'true'
-        : req.body?.force === true,
-    });
-    if (!result.ok) {
-      res.status(result.statusCode || 400).json({ error: result.error });
-      return;
-    }
-    res.json({
-      ok: true,
-      file: result.file,
-      downloadPath: result.downloadPath,
-      sentToTelegram: result.sentToTelegram,
-      telegramError: result.telegramError,
-    });
+app.post('/api/files/save', async (req, res) => {
+  const user = getAuthenticatedTelegramUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Telegram autentifikatsiyasi talab qilinadi.' });
+    return;
   }
-);
+  const result = await saveAndMaybeSendUserFile({
+    user,
+    rawFileName: typeof req.body?.fileName === 'string' ? req.body.fileName.trim() : '',
+    fileBase64: typeof req.body?.fileBase64 === 'string' ? req.body.fileBase64.trim() : '',
+    caption: typeof req.body?.caption === 'string' ? req.body.caption : undefined,
+    serviceId: typeof req.body?.serviceId === 'string' ? req.body.serviceId : undefined,
+    serviceTitle: typeof req.body?.serviceTitle === 'string' ? req.body.serviceTitle : undefined,
+    sendToTelegram: req.body?.sendToTelegram !== false,
+    forceTelegram: req.body?.force === true,
+  });
+  if (!result.ok) {
+    res.status(result.statusCode || 400).json({ error: result.error });
+    return;
+  }
+  res.json({
+    ok: true,
+    file: result.file,
+    downloadPath: result.downloadPath,
+    sentToTelegram: result.sentToTelegram,
+    telegramError: result.telegramError,
+  });
+});
 
 app.post('/api/files/:id/download-link', async (req, res) => {
   const user = getAuthenticatedTelegramUser(req);
@@ -8615,181 +8031,6 @@ app.delete('/api/files/:id', async (req, res) => {
     prevFiles.filter((f) => f.id !== fileId)
   );
   res.json({ ok: true });
-});
-
-app.get('/api/media/image-proxy', async (req, res) => {
-  const user = getAuthenticatedTelegramUser(req);
-  const staff = getStaffSessionFromRequest(req);
-  if (!user && !staff) {
-    res.status(401).json({ error: 'Avtorizatsiya talab qilinadi.' });
-    return;
-  }
-  const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
-  if (!rawUrl || rawUrl.length > 2048) {
-    res.status(400).json({ error: 'Yaroqsiz rasm manzili.' });
-    return;
-  }
-  const fetched = await fetchSafePublicImageBuffer(rawUrl);
-  if (!fetched) {
-    res.status(404).json({ error: 'Rasmni yuklab bo‘lmadi.' });
-    return;
-  }
-  res.setHeader('Content-Type', fetched.mimeType);
-  res.setHeader('Cache-Control', 'private, max-age=600');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.send(fetched.buffer);
-});
-
-app.post('/api/ai/send-pptx-bot', async (req, res) => {
-  const user = getAuthenticatedTelegramUser(req);
-  if (!user) {
-    res.status(401).json({ error: 'Telegram autentifikatsiyasi talab qilinadi.' });
-    return;
-  }
-  const rawPages = Array.isArray(req.body?.pages) ? req.body.pages : [];
-  if (rawPages.length === 0 || rawPages.length > 40) {
-    res.status(400).json({ error: 'Slayd sahifalari topilmadi.' });
-    return;
-  }
-  const rawTitle =
-    typeof req.body?.title === 'string' && req.body.title.trim()
-      ? req.body.title.trim().slice(0, 120)
-      : 'SlaydCanva-taqdimot';
-  const safeBase = rawTitle.replace(/[\\/:*?"<>|]/g, '_');
-  const fileName = safeBase.toLowerCase().endsWith('.pptx') ? safeBase : `${safeBase}.pptx`;
-
-  try {
-    const buffer = await buildPptxBufferFromPages(rawPages, rawTitle);
-    const serviceId =
-      typeof req.body?.serviceId === 'string' ? req.body.serviceId.trim().slice(0, 64) : undefined;
-    const serviceTitle =
-      typeof req.body?.serviceTitle === 'string'
-        ? req.body.serviceTitle.trim().slice(0, 120)
-        : 'Taqdimot (PPTX)';
-    const caption =
-      typeof req.body?.caption === 'string' && req.body.caption.trim()
-        ? req.body.caption.trim().slice(0, 350)
-        : `✨ ${serviceTitle}: ${rawTitle}`;
-
-    const result = await saveAndMaybeSendUserFile({
-      user,
-      rawFileName: fileName,
-      fileBuffer: buffer,
-      caption,
-      serviceId,
-      serviceTitle,
-      sendToTelegram: true,
-      forceTelegram: true,
-    });
-    if (!result.ok) {
-      res.status(result.statusCode || 400).json({ error: result.error });
-      return;
-    }
-    res.json({
-      ok: true,
-      file: result.file,
-      downloadPath: result.downloadPath,
-      sentToTelegram: Boolean(result.sentToTelegram),
-      telegramError: result.telegramError,
-    });
-  } catch (err) {
-    console.error('[Server PPTX Fallback Error]', err);
-    res.status(500).json({ error: 'PPTX faylini serverda tayyorlashda xatolik yuz berdi.' });
-  }
-});
-
-app.post('/api/projects/:id/send-pptx-telegram', async (req, res) => {
-  const user = getAuthenticatedTelegramUser(req);
-  if (!user) {
-    res.status(401).json({ error: 'Telegram autentifikatsiyasi talab qilinadi.' });
-    return;
-  }
-  const projectId = String(req.params.id || '').trim();
-  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(projectId)) {
-    res.status(400).json({ error: "Noto'g'ri loyiha identifikatori." });
-    return;
-  }
-
-  let project = await dbGetProjectById(user.telegramId, projectId);
-  if (!project) {
-    const kvProj = await kvGet<{
-      id: string;
-      title: string;
-      mode: string;
-      pptxPages?: unknown[];
-      pdfPages?: unknown[];
-    }>(`tg_project:${user.telegramId}:default`);
-    if (kvProj && kvProj.id === projectId) {
-      project = {
-        id: kvProj.id,
-        telegramId: user.telegramId,
-        title: kvProj.title,
-        mode: (kvProj.mode as 'pptx' | 'word' | 'pdf') || 'pptx',
-        pptxPages: Array.isArray(kvProj.pptxPages) ? kvProj.pptxPages : [],
-        pdfPages: Array.isArray(kvProj.pdfPages) ? kvProj.pdfPages : [],
-        pdfOrientation: 'portrait',
-        wordDoc: {},
-        tolovgoMode: 'live',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-    }
-  }
-
-  if (!project) {
-    res.status(404).json({ error: 'Loyiha topilmadi.' });
-    return;
-  }
-
-  const pagesToExport =
-    project.pptxPages && project.pptxPages.length > 0 ? project.pptxPages : project.pdfPages;
-  if (!pagesToExport || pagesToExport.length === 0) {
-    res.status(400).json({ error: "Loyihada PPTXga aylantirish uchun slaydlar yo'q." });
-    return;
-  }
-
-  const title = (project.title || 'SlaydCanva-taqdimot').trim().slice(0, 120);
-  const safeBase = title.replace(/[\\/:*?"<>|]/g, '_');
-  const fileName = safeBase.toLowerCase().endsWith('.pptx') ? safeBase : `${safeBase}.pptx`;
-
-  try {
-    const buffer = await buildPptxBufferFromPages(pagesToExport, title);
-    const serviceId =
-      typeof req.body?.serviceId === 'string' ? req.body.serviceId.trim().slice(0, 64) : undefined;
-    const serviceTitle =
-      typeof req.body?.serviceTitle === 'string'
-        ? req.body.serviceTitle.trim().slice(0, 120)
-        : 'Taqdimot (PPTX)';
-    const caption =
-      typeof req.body?.caption === 'string' && req.body.caption.trim()
-        ? req.body.caption.trim().slice(0, 350)
-        : `📄 ${title} — SlaydCanva botga yuborildi`;
-
-    const result = await saveAndMaybeSendUserFile({
-      user,
-      rawFileName: fileName,
-      fileBuffer: buffer,
-      caption,
-      serviceId,
-      serviceTitle,
-      sendToTelegram: true,
-      forceTelegram: true,
-    });
-    if (!result.ok) {
-      res.status(result.statusCode || 400).json({ error: result.error });
-      return;
-    }
-    res.json({
-      ok: true,
-      file: result.file,
-      downloadPath: result.downloadPath,
-      sentToTelegram: Boolean(result.sentToTelegram),
-      telegramError: result.telegramError,
-    });
-  } catch (err) {
-    console.error('[Project PPTX Telegram Error]', err);
-    res.status(500).json({ error: 'PPTX faylini tayyorlab botga yuborishda xatolik.' });
-  }
 });
 
 app.get('/api/admin/support/tickets', async (req, res) => {
@@ -9456,21 +8697,12 @@ app.get('/api/telegram/me', async (req, res) => {
     res.status(401).json({ error: 'Telegram autentifikatsiyasi talab qilinadi.' });
     return;
   }
-  const authHeader = req.get('authorization');
-  const rawBearer =
-    authHeader && authHeader.toLowerCase().startsWith('bearer ') ? authHeader.slice(7).trim() : '';
-  const bearerPayload = rawBearer ? verifySignedToken(rawBearer) : null;
-  const isImpersonated = Boolean(bearerPayload && typeof bearerPayload.imp === 'string');
-
   const account = await getTgUserAccount(user);
-  const staff = isImpersonated
-    ? { role: 'user' as const, isStaff: false, permissions: [] as DbManagerPermission[] }
-    : await resolveStaffAccess(user.telegramId);
-  const subStatus =
-    isImpersonated || staff.isStaff
-      ? { ok: true, missingChannels: [] }
-      : await checkUserMandatorySubscriptions(user.telegramId);
-  const sessionToken = isImpersonated ? rawBearer : issueSessionCookieAndToken(req, res, user);
+  const staff = await resolveStaffAccess(user.telegramId);
+  const subStatus = staff.isStaff
+    ? { ok: true, missingChannels: [] }
+    : await checkUserMandatorySubscriptions(user.telegramId);
+  const sessionToken = issueSessionCookieAndToken(req, res, user);
   res.json({
     ok: true,
     sessionToken,

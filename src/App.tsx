@@ -75,7 +75,6 @@ import {
   logTelegramActivity,
   saveAndSendUserFile,
   saveCloudProfile,
-  sendProjectPptxFallbackToBot,
   syncCloudProject,
   TelegramAccountResponse,
   TelegramWebAppWindow,
@@ -202,15 +201,6 @@ export default function App() {
   const [syncingProject, setSyncingProject] = useState(false);
   const [missingSubChannels, setMissingSubChannels] = useState<MandatoryChannelPublic[]>([]);
   const [checkingSub, setCheckingSub] = useState(false);
-  const [impersonationRestore, setImpersonationRestore] = useState<{
-    user: TelegramUser;
-    sessionToken: string;
-    adminToken: string | null;
-    isAdmin: boolean;
-    isManager: boolean;
-    staffRole: StaffRole;
-    managerPermissions: ManagerPermission[];
-  } | null>(null);
 
   const wordPaperRef = useRef<HTMLDivElement | null>(null);
   const hydratedCloudUserRef = useRef<string | null>(null);
@@ -797,47 +787,20 @@ export default function App() {
         }
       }
 
-      let downloadFailed = false;
       if (meta?.triggerDownload !== false) {
-        try {
-          await triggerSafeFileDownload({
-            fileName,
-            blob,
-            serverDownloadPath,
-          });
-        } catch {
-          downloadFailed = true;
-        }
-      }
-
-      if (downloadFailed && tgSessionToken && !sentTg && !tooLarge) {
-        const forceRes = await saveAndSendUserFile({
-          blob,
+        await triggerSafeFileDownload({
           fileName,
-          sessionToken: tgSessionToken,
-          caption: `📄 ${fileName} — SlaydCanva (avtomatik yuborildi)`,
-          serviceId: meta?.serviceId,
-          serviceTitle: meta?.serviceTitle,
-          sendToTelegram: true,
-          forceTelegram: true,
+          blob,
+          serverDownloadPath,
         });
-        if (forceRes.ok) {
-          sentTg = Boolean(forceRes.sentToTelegram);
-          serverDownloadPath = forceRes.downloadPath || serverDownloadPath;
-          setFilesRefreshKey((k) => k + 1);
-        }
       }
 
-      if (downloadFailed && sentTg) {
-        showNotice('ok', "Yuklab olishda muammo bo'ldi — fayl Telegram botingizga yuborildi.");
-      } else if (sentTg) {
+      if (sentTg) {
         showNotice('ok', `${baseMessage} Fayllarim va Telegramga saqlandi.`);
       } else if (tooLarge) {
         showNotice('ok', `${baseMessage} (15 MB dan katta — serverga yuklanmadi).`);
       } else if (serverDownloadPath) {
         showNotice('ok', `${baseMessage} Fayllarim bo'limiga saqlandi.`);
-      } else if (downloadFailed) {
-        showNotice('err', "Yuklab olishda xatolik yuz berdi.");
       } else {
         showNotice('ok', baseMessage);
       }
@@ -850,10 +813,7 @@ export default function App() {
     setIsExporting(true);
     try {
       if (state.mode === 'pptx') {
-        const res = await exportToPptx(state.pptxPages, state.docTitle, {
-          download: false,
-          sessionToken: tgSessionToken,
-        });
+        const res = await exportToPptx(state.pptxPages, state.docTitle, { download: false });
         await deliverExportToTelegram(res.blob, res.fileName, 'PPTX fayli tayyor.', {
           serviceTitle: 'Taqdimot (PPTX)',
           triggerDownload: true,
@@ -878,21 +838,6 @@ export default function App() {
         });
       }
     } catch {
-      if (state.mode === 'pptx' && tgSessionToken) {
-        const fallbackRes = await sendProjectPptxFallbackToBot({
-          sessionToken: tgSessionToken,
-          projectId: activeProjectId,
-          title: state.docTitle,
-          pages: state.pptxPages,
-          serviceTitle: 'Taqdimot (PPTX)',
-          caption: `📄 ${state.docTitle || 'Taqdimot'} — PPTX shaklida yuborildi`,
-        });
-        if (fallbackRes.ok && fallbackRes.sentToTelegram) {
-          setFilesRefreshKey((k) => k + 1);
-          showNotice('ok', "Yuklab olishda muammo bo'ldi — tizim PPTX faylni Telegram botingizga yubordi.");
-          return;
-        }
-      }
       showNotice('err', "Eksport qilishda xatolik yuz berdi. Qaytadan urinib ko'ring.");
     } finally {
       setIsExporting(false);
@@ -1121,7 +1066,6 @@ export default function App() {
       // Ignore
     }
     hydratedCloudUserRef.current = null;
-    setImpersonationRestore(null);
     setSavedProjects([]);
     setActiveProjectId('');
     setIsAdmin(false);
@@ -1139,109 +1083,6 @@ export default function App() {
     }));
     showNotice('ok', 'Telegram hisobidan chiqildi.');
   };
-
-  const handleImpersonateUser = useCallback(
-    (payload: {
-      user: TelegramUser;
-      sessionToken: string;
-      account?: TelegramAccountResponse;
-    }) => {
-      if (telegramUser && tgSessionToken && !impersonationRestore) {
-        setImpersonationRestore({
-          user: telegramUser,
-          sessionToken: tgSessionToken,
-          adminToken,
-          isAdmin,
-          isManager,
-          staffRole,
-          managerPermissions,
-        });
-      }
-      skipNextAutoSyncRef.current = true;
-      hydratedCloudUserRef.current = null;
-      setPptxHistory({ past: [], future: [] });
-      setPdfHistory({ past: [], future: [] });
-      setSavedProjects([]);
-      setActiveProjectId('');
-      setState(createInitialState());
-      setAdminOpen(false);
-      setDesktopProfileOpen(false);
-      setDesktopSupportOpen(false);
-      setDesktopTopUpOpen(false);
-      applyTelegramAuth(
-        {
-          user: payload.user,
-          sessionToken: payload.sessionToken,
-          account: payload.account,
-          isAdmin: false,
-          isManager: false,
-          isSupport: false,
-          staffRole: 'user',
-          managerPermissions: [],
-          missingChannels: [],
-        },
-        false
-      );
-      setFilesRefreshKey((k) => k + 1);
-      if (typeof window !== 'undefined' && window.innerWidth >= 768) {
-        setDesktopFilesOpen(true);
-      } else {
-        setMobileTab('files');
-      }
-      showNotice('ok', `Masofaviy kirish: ${payload.user.firstName} hisobiga kirildi.`);
-    },
-    [
-      telegramUser,
-      tgSessionToken,
-      impersonationRestore,
-      adminToken,
-      isAdmin,
-      isManager,
-      staffRole,
-      managerPermissions,
-      applyTelegramAuth,
-      showNotice,
-    ]
-  );
-
-  const handleExitImpersonation = useCallback(() => {
-    if (!impersonationRestore) return;
-    const restore = impersonationRestore;
-    setImpersonationRestore(null);
-    skipNextAutoSyncRef.current = true;
-    hydratedCloudUserRef.current = null;
-    setPptxHistory({ past: [], future: [] });
-    setPdfHistory({ past: [], future: [] });
-    setSavedProjects([]);
-    setActiveProjectId('');
-    setState(createInitialState());
-    setDesktopFilesOpen(false);
-    setDesktopProfileOpen(false);
-    applyTelegramAuth(
-      {
-        user: restore.user,
-        sessionToken: restore.sessionToken,
-        isAdmin: restore.isAdmin,
-        isManager: restore.isManager,
-        isSupport: restore.staffRole === 'support',
-        staffRole: restore.staffRole,
-        managerPermissions: restore.managerPermissions,
-      },
-      false
-    );
-    setAdminToken(restore.adminToken);
-    setAdminOpen(true);
-    void fetchTelegramAccountMe(restore.sessionToken).then((me) => {
-      if (me?.ok && me.account) {
-        setState((prev) => ({
-          ...prev,
-          balance: me.account!.balance,
-          transactions: me.account!.transactions.slice(0, 60),
-        }));
-      }
-    });
-    showNotice('ok', 'Admin hisobingizga qaytdingiz.');
-  }, [impersonationRestore, applyTelegramAuth, showNotice]);
 
   const applyCloudProjectToWorkspace = useCallback((project: CloudProjectData) => {
     skipNextAutoSyncRef.current = true;
@@ -1438,45 +1279,31 @@ export default function App() {
   const handleAiGenerated = (result: AiGeneratedPayload) => {
     const now = new Date();
     const dateStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
-    const prevSnapshot = stateRef.current;
 
     if (result.targetMode === 'pptx') {
       setPptxHistory((h) => ({
-        past: [...h.past.slice(-29), prevSnapshot.pptxPages],
+        past: [...h.past.slice(-29), stateRef.current.pptxPages],
         future: [],
       }));
     } else if (result.targetMode === 'pdf') {
       setPdfHistory((h) => ({
-        past: [...h.past.slice(-29), prevSnapshot.pdfPages],
+        past: [...h.past.slice(-29), stateRef.current.pdfPages],
         future: [],
       }));
-    }
-
-    const nextPptxPages = result.targetMode === 'pptx' ? result.pages : prevSnapshot.pptxPages;
-    const nextPdfPages = result.targetMode === 'pdf' ? result.pages : prevSnapshot.pdfPages;
-    const nextWordDoc =
-      result.targetMode === 'word' && result.wordDoc ? result.wordDoc : prevSnapshot.wordDoc;
-    const nextPdfOrientation = result.pdfOrientation || prevSnapshot.pdfOrientation;
-
-    let nextProjectId = activeProjectId;
-    if (telegramUser && tgSessionToken) {
-      nextProjectId = `proj_${telegramUser.telegramId}_${Date.now().toString(36)}`;
-      skipNextAutoSyncRef.current = true;
-      setActiveProjectId(nextProjectId);
     }
 
     setState((prev) => ({
       ...prev,
       mode: result.targetMode,
       docTitle: result.docTitle,
-      pptxPages: nextPptxPages,
+      pptxPages: result.targetMode === 'pptx' ? result.pages : prev.pptxPages,
       activePptxId:
         result.targetMode === 'pptx' ? result.pages[0]?.id || prev.activePptxId : prev.activePptxId,
-      pdfPages: nextPdfPages,
+      pdfPages: result.targetMode === 'pdf' ? result.pages : prev.pdfPages,
       activePdfId:
         result.targetMode === 'pdf' ? result.pages[0]?.id || prev.activePdfId : prev.activePdfId,
-      wordDoc: nextWordDoc,
-      pdfOrientation: nextPdfOrientation,
+      wordDoc: result.targetMode === 'word' && result.wordDoc ? result.wordDoc : prev.wordDoc,
+      pdfOrientation: result.pdfOrientation || prev.pdfOrientation,
       balance:
         result.serverCharged && typeof result.newBalance === 'number'
           ? result.newBalance
@@ -1501,43 +1328,18 @@ export default function App() {
     if (tgSessionToken) {
       const tokenSnapshot = tgSessionToken;
       const shouldSendToTg = telegramUser?.autoSendFiles !== false;
-      const projectIdToSave = nextProjectId || (telegramUser ? `proj_${telegramUser.telegramId}_main` : '');
       void (async () => {
-        if (projectIdToSave) {
-          const syncRes = await syncCloudProject(
-            {
-              id: projectIdToSave,
-              title: result.docTitle || 'Yangi loyiha',
-              mode: result.targetMode,
-              pptxPages: nextPptxPages,
-              pdfPages: nextPdfPages,
-              pdfOrientation: nextPdfOrientation,
-              wordDoc: nextWordDoc,
-              tolovgoMode: prevSnapshot.tolovgoMode || 'live',
-            },
-            tokenSnapshot
-          );
-          if (syncRes.ok && syncRes.project) {
-            setSavedProjects((prev) => [
-              syncRes.project!,
-              ...prev.filter((p) => p.id !== syncRes.project!.id),
-            ]);
-          }
-        }
-
         await logTelegramActivity(
           `${result.serviceTitle}: ${result.docTitle}`,
           'AI Xizmat',
           result.serverCharged ? 0 : -result.price,
           tokenSnapshot
         );
-        let deliveredToBot = false;
         try {
           let exported: { blob: Blob; fileName: string } | null = null;
           if (result.targetMode === 'pptx') {
             exported = await exportToPptx(result.pages, result.docTitle, {
               download: false,
-              sessionToken: tokenSnapshot,
             });
           } else if (result.targetMode === 'word' && result.wordDoc) {
             exported = await exportToDocx(result.wordDoc, result.docTitle, {
@@ -1548,7 +1350,7 @@ export default function App() {
               result.pages,
               result.docTitle,
               'pdf',
-              nextPdfOrientation,
+              result.pdfOrientation || stateRef.current.pdfOrientation,
               { download: false }
             );
           }
@@ -1561,47 +1363,19 @@ export default function App() {
               caption: `✨ ${result.serviceTitle}: ${result.docTitle}`,
               serviceId: result.serviceId,
               serviceTitle: result.serviceTitle,
-              sendToTelegram: result.targetMode === 'pptx' ? true : shouldSendToTg,
-              forceTelegram: result.targetMode === 'pptx',
+              sendToTelegram: shouldSendToTg,
             });
             if (savedRes.ok) {
               setFilesRefreshKey((k) => k + 1);
-              deliveredToBot = Boolean(savedRes.sentToTelegram);
               if (savedRes.sentToTelegram) {
                 showNotice('ok', `${result.serviceTitle} Fayllarim va Telegram botga yuborildi.`);
               } else {
                 showNotice('ok', `${result.serviceTitle} Fayllarim bo'limiga saqlandi.`);
               }
-            } else if (!savedRes.skipped && savedRes.error && result.targetMode !== 'pptx') {
-              showNotice('err', savedRes.error);
             }
           }
         } catch {
-          if (result.targetMode !== 'pptx') {
-            showNotice('err', "Faylni eksport qilib saqlashda xatolik yuz berdi.");
-          }
-        }
-
-        if (result.targetMode === 'pptx' && !deliveredToBot && result.pages.length > 0) {
-          const fallbackRes = await sendProjectPptxFallbackToBot({
-            sessionToken: tokenSnapshot,
-            projectId: projectIdToSave,
-            title: result.docTitle,
-            pages: result.pages,
-            caption: `✨ ${result.serviceTitle}: ${result.docTitle}`,
-            serviceId: result.serviceId,
-            serviceTitle: result.serviceTitle,
-          });
-          if (fallbackRes.ok) {
-            setFilesRefreshKey((k) => k + 1);
-            if (fallbackRes.sentToTelegram) {
-              showNotice('ok', `${result.serviceTitle} PPTX shaklida Telegram botingizga yuborildi.`);
-            } else {
-              showNotice('ok', `${result.serviceTitle} PPTX shaklida Fayllarim bo'limiga saqlandi.`);
-            }
-          } else {
-            showNotice('err', fallbackRes.error || "PPTX faylini saqlash va botga yuborishda xatolik.");
-          }
+          // Non-blocking background save & Telegram delivery
         }
       })();
     }
@@ -1613,8 +1387,7 @@ export default function App() {
     telegramConfigured &&
     (siteConfig.telegramOnlyMode ?? true) &&
     !inTelegramWebApp &&
-    !isStaffMember &&
-    !impersonationRestore;
+    !isStaffMember;
 
   if (telegramOnlyBlocked) {
     const botHandle = botUsername || 'SlaydCanvaBot';
@@ -1715,46 +1488,6 @@ export default function App() {
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#F4F4F6]">
-      {impersonationRestore && telegramUser && (
-        <div className="shrink-0 bg-[#111113] border-b border-red-600/60 text-white px-3 md:px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 z-50">
-          <div className="flex items-center gap-2 min-w-0">
-            <Shield className="w-3.5 h-3.5 text-red-400 shrink-0" />
-            <span className="truncate">
-              Masofaviy boshqaruv:{' '}
-              <strong className="font-semibold text-white">{telegramUser.firstName}</strong>
-              {' · '}
-              <span className="font-mono text-zinc-300">ID {telegramUser.telegramId}</span>
-              {' · '}
-              <span className="font-mono text-emerald-400">{formatSom(state.balance)}</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof window !== 'undefined' && window.innerWidth >= 768) {
-                  setDesktopFilesOpen(true);
-                } else {
-                  setMobileTab('files');
-                }
-              }}
-              className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-medium inline-flex items-center gap-1"
-            >
-              <FolderOpen className="w-3 h-3 text-red-400" />
-              <span>Fayllari</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExitImpersonation}
-              className="px-3 py-1 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold inline-flex items-center gap-1"
-            >
-              <ArrowLeft className="w-3 h-3" />
-              <span>Admin hisobga qaytish</span>
-            </button>
-          </div>
-        </div>
-      )}
-
       <TopBar
         mode={state.mode}
         desktopView={desktopView}
@@ -1780,7 +1513,7 @@ export default function App() {
         isExporting={isExporting}
       />
 
-      {siteConfig.maintenanceMode && !isStaffMember && !impersonationRestore && (
+      {siteConfig.maintenanceMode && !isStaffMember && (
         <div className="shrink-0 bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center justify-center gap-2">
           <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           <span>
@@ -2180,7 +1913,7 @@ export default function App() {
         </div>
       )}
 
-      {telegramUser && !isStaffMember && !impersonationRestore && missingSubChannels.length > 0 && (
+      {telegramUser && !isStaffMember && missingSubChannels.length > 0 && (
         <div className="fixed inset-0 z-55 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white border border-zinc-200 rounded-2xl shadow-2xl overflow-hidden">
             <div className="bg-[#111113] text-white px-5 py-4 flex items-center gap-2.5">
@@ -2252,7 +1985,6 @@ export default function App() {
             setState((prev) => ({ ...prev, tolovgoMode: nextMode }))
           }
           onSiteConfigUpdated={(nextCfg) => setSiteConfig(nextCfg)}
-          onImpersonateUser={handleImpersonateUser}
           onNotify={showNotice}
           onClose={() => setAdminOpen(false)}
         />

@@ -3,7 +3,6 @@ import {
   AdminAuditRow,
   AdminOrderRow,
   AdminOverviewStats,
-  AdminProjectRow,
   AdminUserDetailPayload,
   AdminUserRow,
   AppPricingSettings,
@@ -76,6 +75,19 @@ export function getTelegramAuthHeaders(sessionToken?: string | null): Record<str
   return headers;
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const base64 = result.includes(',') ? result.split(',').pop() || '' : '';
+      resolve(base64);
+    };
+    reader.onerror = () => reject(new Error('Failed to encode file'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export async function saveAndSendUserFile(params: {
   blob: Blob;
   fileName: string;
@@ -106,27 +118,23 @@ export async function saveAndSendUserFile(params: {
     };
   }
   try {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/octet-stream',
-      'X-File-Name': encodeURIComponent(params.fileName),
-      'X-Send-Telegram': params.sendToTelegram !== false ? 'true' : 'false',
-      'X-Force-Telegram': params.forceTelegram === true ? 'true' : 'false',
-      ...getTelegramAuthHeaders(params.sessionToken),
-    };
-    if (params.caption) {
-      headers['X-File-Caption'] = encodeURIComponent(params.caption);
-    }
-    if (params.serviceId) {
-      headers['X-Service-Id'] = encodeURIComponent(params.serviceId);
-    }
-    if (params.serviceTitle) {
-      headers['X-Service-Title'] = encodeURIComponent(params.serviceTitle);
-    }
+    const fileBase64 = await blobToBase64(params.blob);
     const res = await fetch('/api/files/save', {
       method: 'POST',
       credentials: 'same-origin',
-      headers,
-      body: params.blob,
+      headers: {
+        'Content-Type': 'application/json',
+        ...getTelegramAuthHeaders(params.sessionToken),
+      },
+      body: JSON.stringify({
+        fileName: params.fileName,
+        fileBase64,
+        caption: params.caption,
+        serviceId: params.serviceId,
+        serviceTitle: params.serviceTitle,
+        sendToTelegram: params.sendToTelegram !== false,
+        force: params.forceTelegram === true,
+      }),
     });
     const data = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
@@ -1361,172 +1369,6 @@ export async function adminFetchFileBlob(
   }
 }
 
-export async function adminListAllProjects(
-  sessionToken: string,
-  adminToken: string,
-  query = '',
-  mode = 'all'
-): Promise<{ ok: boolean; projects: AdminProjectRow[]; error?: string }> {
-  try {
-    const qs = new URLSearchParams();
-    if (query.trim()) qs.set('q', query.trim());
-    if (mode && mode !== 'all') qs.set('mode', mode);
-    const res = await fetch(`/api/admin/projects?${qs.toString()}`, {
-      credentials: 'same-origin',
-      headers: getAdminHeaders(sessionToken, adminToken),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      ok?: boolean;
-      projects?: AdminProjectRow[];
-      error?: string;
-    };
-    if (!res.ok) return { ok: false, projects: [], error: data.error || 'Loyihalar yuklanmadi.' };
-    return { ok: true, projects: Array.isArray(data.projects) ? data.projects : [] };
-  } catch {
-    return { ok: false, projects: [], error: "Server bilan bog'lanishda xatolik." };
-  }
-}
-
-export async function adminGetUserProject(
-  telegramId: string,
-  projectId: string,
-  sessionToken: string,
-  adminToken: string
-): Promise<{ ok: boolean; project?: CloudProjectData; error?: string }> {
-  try {
-    const res = await fetch(
-      `/api/admin/users/${encodeURIComponent(telegramId)}/projects/${encodeURIComponent(projectId)}`,
-      {
-        credentials: 'same-origin',
-        headers: getAdminHeaders(sessionToken, adminToken),
-      }
-    );
-    const data = (await res.json().catch(() => ({}))) as {
-      ok?: boolean;
-      project?: CloudProjectData;
-      error?: string;
-    };
-    if (!res.ok || !data.project) {
-      return { ok: false, error: data.error || 'Loyiha topilmadi.' };
-    }
-    return { ok: true, project: data.project };
-  } catch {
-    return { ok: false, error: "Server bilan bog'lanishda xatolik." };
-  }
-}
-
-export async function adminSendUserFileToTelegram(
-  telegramId: string,
-  fileId: string,
-  sessionToken: string,
-  adminToken: string
-): Promise<{ ok: boolean; error?: string }> {
-  try {
-    const res = await fetch(
-      `/api/admin/users/${encodeURIComponent(telegramId)}/files/${encodeURIComponent(fileId)}/send-telegram`,
-      {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: getAdminHeaders(sessionToken, adminToken),
-      }
-    );
-    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
-    if (!res.ok) return { ok: false, error: data.error || 'Botga yuborib bo‘lmadi.' };
-    return { ok: true };
-  } catch {
-    return { ok: false, error: "Server bilan bog'lanishda xatolik." };
-  }
-}
-
-export async function adminSendProjectBlobToUserTelegram(params: {
-  telegramId: string;
-  blob: Blob;
-  fileName: string;
-  caption?: string;
-  serviceTitle?: string;
-  sessionToken: string;
-  adminToken: string;
-}): Promise<{ ok: boolean; file?: UserFileRecord; sentToTelegram?: boolean; telegramError?: string; error?: string }> {
-  if (params.blob.size > MAX_TELEGRAM_FILE_BYTES) {
-    return { ok: false, error: 'Fayl hajmi 15 MB dan oshib ketdi.' };
-  }
-  try {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/octet-stream',
-      'X-File-Name': encodeURIComponent(params.fileName),
-      ...getAdminHeaders(params.sessionToken, params.adminToken),
-    };
-    if (params.caption) headers['X-File-Caption'] = encodeURIComponent(params.caption);
-    if (params.serviceTitle) headers['X-Service-Title'] = encodeURIComponent(params.serviceTitle);
-    const res = await fetch(
-      `/api/admin/users/${encodeURIComponent(params.telegramId)}/send-file`,
-      {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers,
-        body: params.blob,
-      }
-    );
-    const data = (await res.json().catch(() => ({}))) as {
-      ok?: boolean;
-      file?: UserFileRecord;
-      sentToTelegram?: boolean;
-      telegramError?: string;
-      error?: string;
-    };
-    if (!res.ok) return { ok: false, error: data.error || 'Faylni botga yuborib bo‘lmadi.' };
-    return {
-      ok: true,
-      file: data.file,
-      sentToTelegram: Boolean(data.sentToTelegram),
-      telegramError: data.telegramError,
-    };
-  } catch {
-    return { ok: false, error: "Server bilan bog'lanishda xatolik." };
-  }
-}
-
-export async function adminImpersonateUser(
-  telegramId: string,
-  sessionToken: string,
-  adminToken: string
-): Promise<{
-  ok: boolean;
-  user?: TelegramUser;
-  sessionToken?: string;
-  account?: TelegramAccountResponse;
-  error?: string;
-}> {
-  try {
-    const res = await fetch(
-      `/api/admin/users/${encodeURIComponent(telegramId)}/impersonate`,
-      {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: getAdminHeaders(sessionToken, adminToken),
-      }
-    );
-    const data = (await res.json().catch(() => ({}))) as {
-      ok?: boolean;
-      user?: TelegramUser;
-      sessionToken?: string;
-      account?: TelegramAccountResponse;
-      error?: string;
-    };
-    if (!res.ok || !data.user || !data.sessionToken) {
-      return { ok: false, error: data.error || 'Mijoz hisobiga kirib bo‘lmadi.' };
-    }
-    return {
-      ok: true,
-      user: data.user,
-      sessionToken: data.sessionToken,
-      account: data.account,
-    };
-  } catch {
-    return { ok: false, error: "Server bilan bog'lanishda xatolik." };
-  }
-}
-
 export async function adminListSupportTickets(
   sessionToken: string,
   adminToken: string
@@ -2112,107 +1954,6 @@ export async function adminDeleteMandatoryChannel(
   if (!res.ok) return { ok: false, error: data.error || "Kanal o'chirib bo'lmadi." };
   return { ok: true, channels: Array.isArray(data.channels) ? data.channels : [] };
 }
-
-export async function sendProjectPptxFallbackToBot(params: {
-  sessionToken?: string | null;
-  projectId?: string;
-  title?: string;
-  pages?: unknown[];
-  caption?: string;
-  serviceId?: string;
-  serviceTitle?: string;
-}): Promise<{
-  ok: boolean;
-  file?: UserFileRecord;
-  downloadPath?: string;
-  sentToTelegram?: boolean;
-  telegramError?: string;
-  error?: string;
-}> {
-  if (!params.sessionToken) {
-    return { ok: false, error: 'Telegram sessiyasi topilmadi.' };
-  }
-  const hasPages = Array.isArray(params.pages) && params.pages.length > 0;
-  const useProjectEndpoint = Boolean(params.projectId && !hasPages);
-  const url = useProjectEndpoint
-    ? `/api/projects/${encodeURIComponent(params.projectId!)}/send-pptx-telegram`
-    : '/api/ai/send-pptx-bot';
-
-  try {
-    const res = await fetch(url, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getTelegramAuthHeaders(params.sessionToken),
-      },
-      body: JSON.stringify(
-        useProjectEndpoint
-          ? {
-              caption: params.caption,
-              serviceId: params.serviceId,
-              serviceTitle: params.serviceTitle,
-            }
-          : {
-              title: params.title,
-              pages: params.pages,
-              caption: params.caption,
-              serviceId: params.serviceId,
-              serviceTitle: params.serviceTitle,
-            }
-      ),
-    });
-    const data = (await res.json().catch(() => ({}))) as {
-      ok?: boolean;
-      file?: UserFileRecord;
-      downloadPath?: string;
-      sentToTelegram?: boolean;
-      telegramError?: string;
-      error?: string;
-    };
-    if (!res.ok) {
-      if (params.projectId && !useProjectEndpoint) {
-        const retryRes = await fetch(
-          `/api/projects/${encodeURIComponent(params.projectId)}/send-pptx-telegram`,
-          {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: {
-              'Content-Type': 'application/json',
-              ...getTelegramAuthHeaders(params.sessionToken),
-            },
-            body: JSON.stringify({
-              caption: params.caption,
-              serviceId: params.serviceId,
-              serviceTitle: params.serviceTitle,
-            }),
-          }
-        );
-        const retryData = (await retryRes.json().catch(() => ({}))) as typeof data;
-        if (retryRes.ok) {
-          return {
-            ok: true,
-            file: retryData.file,
-            downloadPath: retryData.downloadPath,
-            sentToTelegram: Boolean(retryData.sentToTelegram),
-            telegramError: retryData.telegramError,
-          };
-        }
-      }
-      return { ok: false, error: data.error || 'PPTX faylini botga yuborib bo‘lmadi.' };
-    }
-    return {
-      ok: true,
-      file: data.file,
-      downloadPath: data.downloadPath,
-      sentToTelegram: Boolean(data.sentToTelegram),
-      telegramError: data.telegramError,
-    };
-  } catch {
-    return { ok: false, error: "Server bilan bog'lanib bo'lmadi." };
-  }
-}
-
 
 
 
