@@ -61,6 +61,7 @@ import {
   resendUserFileToTelegram,
   resetUserSupportChat,
   saveAndSendUserFile,
+  sendProjectPptxFallbackToBot,
   sendUserSupportMessage,
   TelegramAccountResponse,
   TelegramConfigResponse,
@@ -150,34 +151,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
-      {/* Teacher Interactive Classroom Game Hub Card */}
-      <section className="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-4 border border-indigo-700/60 shadow-lg relative overflow-hidden">
-        <div className="flex items-start justify-between gap-3">
-          <div className="space-y-1">
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold uppercase tracking-wider">
-              O'QITUVCHILAR UCHUN
-            </span>
-            <h3 className="text-sm font-bold text-white flex items-center gap-1.5 pt-0.5">
-              <span>🎮 Dars O'yinlari & Jamoaviy Musobaqa</span>
-            </h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              O'quvchilar uchun darsda jamoaviy bellashuv: O'zbekcha va English, +/- ballar, Jeopardy, Quiz, Omadli g'ildirak va Bot yordamchisi!
-            </p>
-          </div>
-        </div>
-        <div className="mt-3 flex items-center justify-between pt-2 border-t border-indigo-900/60">
-          <span className="text-[11px] text-amber-300 font-medium">⚡ 2-6 Jamoa yoki yakka o'yin</span>
-          <button
-            type="button"
-            onClick={() => onOpenTab('games')}
-            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold shadow-md shadow-emerald-950 flex items-center gap-1.5 active:scale-95 transition-transform"
-          >
-            <span>O'yinni boshlash</span>
-            <span>→</span>
-          </button>
-        </div>
-      </section>
-
       {/* Primary AI Services */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between px-0.5">
@@ -242,7 +215,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               <div className="text-xs font-semibold text-zinc-900 truncate">{svc.shortTitle}</div>
               <div className="text-[11px] font-mono tabular-nums font-semibold text-red-600">
-                {formatSom(effectivePricing.services[svc.id]?.basePrice || 5000)}
+                {formatSom(effectivePricing.services[svc.id].basePrice)}
               </div>
             </button>
           ))}
@@ -1253,7 +1226,10 @@ export const FilesAndOpsView: React.FC<FilesAndOpsViewProps> = ({
           { download: downloadDirectly }
         );
       } else {
-        exported = await exportToPptx(cloud.pptxPages, docName, { download: downloadDirectly });
+        exported = await exportToPptx(cloud.pptxPages, docName, {
+          download: false,
+          sessionToken: telegramSessionToken,
+        });
       }
 
       if (!exported) {
@@ -1262,7 +1238,49 @@ export const FilesAndOpsView: React.FC<FilesAndOpsViewProps> = ({
       }
 
       if (action === 'download') {
-        onNotify?.('ok', `${exported.fileName} yuklab olindi.`);
+        if (cloud.mode === 'pptx') {
+          const savedRes = await saveAndSendUserFile({
+            blob: exported.blob,
+            fileName: exported.fileName,
+            sessionToken: telegramSessionToken,
+            caption: `📄 ${docName}`,
+            sendToTelegram: telegramUser?.autoSendFiles !== false,
+          });
+          let dlFailed = false;
+          try {
+            await triggerSafeFileDownload({
+              fileName: exported.fileName,
+              blob: exported.blob,
+              serverDownloadPath: savedRes.ok ? savedRes.downloadPath : undefined,
+            });
+          } catch {
+            dlFailed = true;
+          }
+          if (dlFailed && !savedRes.sentToTelegram) {
+            const forceRes = await saveAndSendUserFile({
+              blob: exported.blob,
+              fileName: exported.fileName,
+              sessionToken: telegramSessionToken,
+              caption: `📄 ${docName} — PPTX shaklida yuborildi`,
+              sendToTelegram: true,
+              forceTelegram: true,
+            });
+            if (forceRes.ok && forceRes.sentToTelegram) {
+              void refreshFiles();
+              onNotify?.('ok', "Yuklab olishda muammo bo'ldi — tizim PPTX faylni Telegram botga yubordi.");
+              return;
+            }
+          }
+          if (savedRes.ok) void refreshFiles();
+          onNotify?.(
+            'ok',
+            savedRes.sentToTelegram
+              ? `${exported.fileName} yuklab olindi va Telegram botga yuborildi.`
+              : `${exported.fileName} yuklab olindi.`
+          );
+        } else {
+          onNotify?.('ok', `${exported.fileName} yuklab olindi.`);
+        }
       } else {
         const res = await saveAndSendUserFile({
           blob: exported.blob,
@@ -1273,6 +1291,20 @@ export const FilesAndOpsView: React.FC<FilesAndOpsViewProps> = ({
           forceTelegram: true,
         });
         if (!res.ok) {
+          if (cloud.mode === 'pptx') {
+            const fb = await sendProjectPptxFallbackToBot({
+              sessionToken: telegramSessionToken,
+              projectId: proj.id,
+              title: docName,
+              pages: cloud.pptxPages,
+              caption: `📄 ${docName}`,
+            });
+            if (fb.ok && fb.sentToTelegram) {
+              void refreshFiles();
+              onNotify?.('ok', `${exported.fileName} Telegram botga yuborildi.`);
+              return;
+            }
+          }
           onNotify?.('err', res.error || 'Telegram botga yuborib bo‘lmadi.');
           return;
         }
@@ -1280,6 +1312,19 @@ export const FilesAndOpsView: React.FC<FilesAndOpsViewProps> = ({
         onNotify?.('ok', `${exported.fileName} Telegram botga yuborildi.`);
       }
     } catch {
+      if (proj.mode === 'pptx' || !proj.mode) {
+        const fb = await sendProjectPptxFallbackToBot({
+          sessionToken: telegramSessionToken,
+          projectId: proj.id,
+          title: proj.title || 'SlaydCanva',
+          caption: `📄 ${proj.title || 'SlaydCanva'} — PPTX shaklida yuborildi`,
+        });
+        if (fb.ok && fb.sentToTelegram) {
+          void refreshFiles();
+          onNotify?.('ok', "Yuklab olishda muammo bo'ldi — tizim PPTX faylni Telegram botga yubordi.");
+          return;
+        }
+      }
       onNotify?.('err', 'Fayl eksport qilishda xatolik yuz berdi.');
     } finally {
       setExportingProjId(null);
@@ -1293,17 +1338,33 @@ export const FilesAndOpsView: React.FC<FilesAndOpsViewProps> = ({
     try {
       const linkRes = await getFileDownloadLink(f.id, telegramSessionToken);
       if (!linkRes.ok || !linkRes.downloadPath) {
+        const resendRes = await resendUserFileToTelegram(f.id, telegramSessionToken);
+        if (resendRes.ok) {
+          setFiles((prev) => prev.map((item) => (item.id === f.id ? { ...item, sentToTelegram: true } : item)));
+          onNotify?.('ok', `${f.fileName} yuklab olinmadi, lekin Telegram botga yuborildi.`);
+          return;
+        }
         onNotify?.('err', linkRes.error || 'Faylni yuklab olish havolasi olinmadi.');
         return;
       }
-      const dlMode = await triggerSafeFileDownload({
-        fileName: f.fileName,
-        serverDownloadPath: linkRes.downloadPath,
-      });
-      if (dlMode === 'browser_url' || dlMode === 'browser_blob') {
-        onNotify?.('ok', `${f.fileName} yuklab olinmoqda.`);
-      } else {
-        onNotify?.('ok', `${f.fileName} yuklab olish oynasi ochildi.`);
+      try {
+        const dlMode = await triggerSafeFileDownload({
+          fileName: f.fileName,
+          serverDownloadPath: linkRes.downloadPath,
+        });
+        if (dlMode === 'browser_url' || dlMode === 'browser_blob') {
+          onNotify?.('ok', `${f.fileName} yuklab olinmoqda.`);
+        } else {
+          onNotify?.('ok', `${f.fileName} yuklab olish oynasi ochildi.`);
+        }
+      } catch {
+        const resendRes = await resendUserFileToTelegram(f.id, telegramSessionToken);
+        if (resendRes.ok) {
+          setFiles((prev) => prev.map((item) => (item.id === f.id ? { ...item, sentToTelegram: true } : item)));
+          onNotify?.('ok', `Yuklab olishda muammo bo'ldi — ${f.fileName} Telegram botga yuborildi.`);
+          return;
+        }
+        onNotify?.('err', 'Faylni yuklab olishda xatolik yuz berdi.');
       }
     } catch {
       onNotify?.('err', 'Faylni yuklab olishda xatolik yuz berdi.');

@@ -50,7 +50,6 @@ const MOBILE_TAB_TITLES: Record<MobileTab, string> = {
   topup: "Balans to'ldirish",
   balance: 'Balans',
   profile: 'Profil',
-  games: "Dars O'yini",
 };
 
 export const TopBar: React.FC<TopBarProps> = ({
@@ -156,18 +155,6 @@ export const TopBar: React.FC<TopBarProps> = ({
             <Presentation className="w-3.5 h-3.5" />
           )}
           <span>Joriy hujjat</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onDesktopViewChange('games')}
-          className={`flex items-center gap-1.5 px-3 py-1 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-            desktopView === 'games'
-              ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs'
-              : 'text-emerald-400 hover:text-white hover:bg-emerald-950/50'
-          }`}
-        >
-          <span>🎮 Dars O'yini</span>
         </button>
       </nav>
 

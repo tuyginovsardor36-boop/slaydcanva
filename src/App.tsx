@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -26,7 +26,6 @@ import {
   TopUpView,
 } from './components/MobileViews';
 import { TopBar } from './components/TopBar';
-import { TeacherGameHub } from './components/TeacherGameHub';
 import { WordWorkspace } from './components/WordWorkspace';
 import {
   createInitialPdfPages,
@@ -76,6 +75,7 @@ import {
   logTelegramActivity,
   saveAndSendUserFile,
   saveCloudProfile,
+  sendProjectPptxFallbackToBot,
   syncCloudProject,
   TelegramAccountResponse,
   TelegramWebAppWindow,
@@ -154,28 +154,13 @@ function loadSavedState(): SlaydCanvaState {
 }
 
 export default function App() {
-  const initialGameCode = useMemo(() => {
-    const queryGame = new URLSearchParams(window.location.search).get('game');
-    const cleanQuery = queryGame ? queryGame.replace(/\D/g, '').slice(0, 6) : '';
-    if (cleanQuery.length === 6) return cleanQuery;
-    const webApp = (window as TelegramWebAppWindow).Telegram?.WebApp as
-      | { initDataUnsafe?: { start_param?: string } }
-      | undefined;
-    const sp = webApp?.initDataUnsafe?.start_param || '';
-    if (sp.startsWith('game_')) {
-      const cleanSp = sp.slice(5).replace(/\D/g, '').slice(0, 6);
-      if (cleanSp.length === 6) return cleanSp;
-    }
-    return '';
-  }, []);
-
   const [state, setState] = useState<SlaydCanvaState>(loadSavedState);
   const [pptxHistory, setPptxHistory] = useState<HistoryStack>({ past: [], future: [] });
   const [pdfHistory, setPdfHistory] = useState<HistoryStack>({ past: [], future: [] });
   const [isExporting, setIsExporting] = useState(false);
-  const [desktopView, setDesktopView] = useState<DesktopView>(initialGameCode ? 'games' : 'services');
+  const [desktopView, setDesktopView] = useState<DesktopView>('services');
   const [selectedAiService, setSelectedAiService] = useState<AiServiceId>('academic_wave_pptx');
-  const [mobileTab, setMobileTab] = useState<MobileTab>(initialGameCode ? 'games' : 'home');
+  const [mobileTab, setMobileTab] = useState<MobileTab>('home');
   const [mobileServiceOpen, setMobileServiceOpen] = useState(false);
   const [desktopTopUpOpen, setDesktopTopUpOpen] = useState(false);
   const [desktopProfileOpen, setDesktopProfileOpen] = useState(false);
@@ -436,7 +421,6 @@ export default function App() {
               user?: TelegramUser;
               sessionToken?: string;
               account?: TelegramAccountResponse;
-              missingChannels?: MandatoryChannelPublic[];
               kvConfigured?: boolean;
               isAdmin?: boolean;
               isManager?: boolean;
@@ -450,7 +434,6 @@ export default function App() {
                   user: data.user,
                   sessionToken: data.sessionToken,
                   account: data.account,
-                  missingChannels: data.missingChannels,
                   kvConfigured: data.kvConfigured,
                   isAdmin: data.isAdmin,
                   isManager: data.isManager,
@@ -485,7 +468,6 @@ export default function App() {
                 user?: TelegramUser;
                 sessionToken?: string;
                 account?: TelegramAccountResponse;
-                missingChannels?: MandatoryChannelPublic[];
                 kvConfigured?: boolean;
                 isAdmin?: boolean;
                 isManager?: boolean;
@@ -499,7 +481,6 @@ export default function App() {
                     user: data.user,
                     sessionToken: data.sessionToken,
                     account: data.account,
-                    missingChannels: data.missingChannels,
                     kvConfigured: data.kvConfigured,
                     isAdmin: data.isAdmin,
                     isManager: data.isManager,
@@ -580,7 +561,6 @@ export default function App() {
           user?: TelegramUser;
           sessionToken?: string;
           account?: TelegramAccountResponse;
-          missingChannels?: MandatoryChannelPublic[];
           kvConfigured?: boolean;
           isAdmin?: boolean;
           isManager?: boolean;
@@ -604,7 +584,6 @@ export default function App() {
               user: data.user,
               sessionToken: data.sessionToken,
               account: data.account,
-              missingChannels: data.missingChannels,
               kvConfigured: data.kvConfigured,
               isAdmin: data.isAdmin,
               isManager: data.isManager,
@@ -638,25 +617,6 @@ export default function App() {
     window.addEventListener('slaydcanva:subscription-required', onSubRequired);
     return () => window.removeEventListener('slaydcanva:subscription-required', onSubRequired);
   }, []);
-
-  useEffect(() => {
-    const staffCheck = isAdmin || isManager || staffRole === 'support';
-    if (!tgSessionToken || !telegramUser || staffCheck || impersonationRestore) return;
-    const refreshSub = () => {
-      if (document.visibilityState === 'hidden') return;
-      void checkTelegramSubscriptionStatus(tgSessionToken).then((res) => {
-        if (res.ok) {
-          setMissingSubChannels(res.subscribed ? [] : res.missingChannels);
-        }
-      });
-    };
-    window.addEventListener('focus', refreshSub);
-    document.addEventListener('visibilitychange', refreshSub);
-    return () => {
-      window.removeEventListener('focus', refreshSub);
-      document.removeEventListener('visibilitychange', refreshSub);
-    };
-  }, [tgSessionToken, telegramUser, isAdmin, isManager, staffRole, impersonationRestore]);
 
   const handleRecheckSubscription = useCallback(async () => {
     if (!tgSessionToken || checkingSub) return;
@@ -837,20 +797,47 @@ export default function App() {
         }
       }
 
+      let downloadFailed = false;
       if (meta?.triggerDownload !== false) {
-        await triggerSafeFileDownload({
-          fileName,
-          blob,
-          serverDownloadPath,
-        });
+        try {
+          await triggerSafeFileDownload({
+            fileName,
+            blob,
+            serverDownloadPath,
+          });
+        } catch {
+          downloadFailed = true;
+        }
       }
 
-      if (sentTg) {
+      if (downloadFailed && tgSessionToken && !sentTg && !tooLarge) {
+        const forceRes = await saveAndSendUserFile({
+          blob,
+          fileName,
+          sessionToken: tgSessionToken,
+          caption: `📄 ${fileName} — SlaydCanva (avtomatik yuborildi)`,
+          serviceId: meta?.serviceId,
+          serviceTitle: meta?.serviceTitle,
+          sendToTelegram: true,
+          forceTelegram: true,
+        });
+        if (forceRes.ok) {
+          sentTg = Boolean(forceRes.sentToTelegram);
+          serverDownloadPath = forceRes.downloadPath || serverDownloadPath;
+          setFilesRefreshKey((k) => k + 1);
+        }
+      }
+
+      if (downloadFailed && sentTg) {
+        showNotice('ok', "Yuklab olishda muammo bo'ldi — fayl Telegram botingizga yuborildi.");
+      } else if (sentTg) {
         showNotice('ok', `${baseMessage} Fayllarim va Telegramga saqlandi.`);
       } else if (tooLarge) {
         showNotice('ok', `${baseMessage} (15 MB dan katta — serverga yuklanmadi).`);
       } else if (serverDownloadPath) {
         showNotice('ok', `${baseMessage} Fayllarim bo'limiga saqlandi.`);
+      } else if (downloadFailed) {
+        showNotice('err', "Yuklab olishda xatolik yuz berdi.");
       } else {
         showNotice('ok', baseMessage);
       }
@@ -863,7 +850,10 @@ export default function App() {
     setIsExporting(true);
     try {
       if (state.mode === 'pptx') {
-        const res = await exportToPptx(state.pptxPages, state.docTitle, { download: false });
+        const res = await exportToPptx(state.pptxPages, state.docTitle, {
+          download: false,
+          sessionToken: tgSessionToken,
+        });
         await deliverExportToTelegram(res.blob, res.fileName, 'PPTX fayli tayyor.', {
           serviceTitle: 'Taqdimot (PPTX)',
           triggerDownload: true,
@@ -888,6 +878,21 @@ export default function App() {
         });
       }
     } catch {
+      if (state.mode === 'pptx' && tgSessionToken) {
+        const fallbackRes = await sendProjectPptxFallbackToBot({
+          sessionToken: tgSessionToken,
+          projectId: activeProjectId,
+          title: state.docTitle,
+          pages: state.pptxPages,
+          serviceTitle: 'Taqdimot (PPTX)',
+          caption: `📄 ${state.docTitle || 'Taqdimot'} — PPTX shaklida yuborildi`,
+        });
+        if (fallbackRes.ok && fallbackRes.sentToTelegram) {
+          setFilesRefreshKey((k) => k + 1);
+          showNotice('ok', "Yuklab olishda muammo bo'ldi — tizim PPTX faylni Telegram botingizga yubordi.");
+          return;
+        }
+      }
       showNotice('err', "Eksport qilishda xatolik yuz berdi. Qaytadan urinib ko'ring.");
     } finally {
       setIsExporting(false);
@@ -1526,11 +1531,13 @@ export default function App() {
           result.serverCharged ? 0 : -result.price,
           tokenSnapshot
         );
+        let deliveredToBot = false;
         try {
           let exported: { blob: Blob; fileName: string } | null = null;
           if (result.targetMode === 'pptx') {
             exported = await exportToPptx(result.pages, result.docTitle, {
               download: false,
+              sessionToken: tokenSnapshot,
             });
           } else if (result.targetMode === 'word' && result.wordDoc) {
             exported = await exportToDocx(result.wordDoc, result.docTitle, {
@@ -1554,37 +1561,60 @@ export default function App() {
               caption: `✨ ${result.serviceTitle}: ${result.docTitle}`,
               serviceId: result.serviceId,
               serviceTitle: result.serviceTitle,
-              sendToTelegram: shouldSendToTg,
+              sendToTelegram: result.targetMode === 'pptx' ? true : shouldSendToTg,
+              forceTelegram: result.targetMode === 'pptx',
             });
             if (savedRes.ok) {
               setFilesRefreshKey((k) => k + 1);
+              deliveredToBot = Boolean(savedRes.sentToTelegram);
               if (savedRes.sentToTelegram) {
                 showNotice('ok', `${result.serviceTitle} Fayllarim va Telegram botga yuborildi.`);
               } else {
                 showNotice('ok', `${result.serviceTitle} Fayllarim bo'limiga saqlandi.`);
               }
-            } else if (!savedRes.skipped && savedRes.error) {
+            } else if (!savedRes.skipped && savedRes.error && result.targetMode !== 'pptx') {
               showNotice('err', savedRes.error);
             }
           }
         } catch {
-          showNotice('err', "Faylni eksport qilib saqlashda xatolik yuz berdi.");
+          if (result.targetMode !== 'pptx') {
+            showNotice('err', "Faylni eksport qilib saqlashda xatolik yuz berdi.");
+          }
+        }
+
+        if (result.targetMode === 'pptx' && !deliveredToBot && result.pages.length > 0) {
+          const fallbackRes = await sendProjectPptxFallbackToBot({
+            sessionToken: tokenSnapshot,
+            projectId: projectIdToSave,
+            title: result.docTitle,
+            pages: result.pages,
+            caption: `✨ ${result.serviceTitle}: ${result.docTitle}`,
+            serviceId: result.serviceId,
+            serviceTitle: result.serviceTitle,
+          });
+          if (fallbackRes.ok) {
+            setFilesRefreshKey((k) => k + 1);
+            if (fallbackRes.sentToTelegram) {
+              showNotice('ok', `${result.serviceTitle} PPTX shaklida Telegram botingizga yuborildi.`);
+            } else {
+              showNotice('ok', `${result.serviceTitle} PPTX shaklida Fayllarim bo'limiga saqlandi.`);
+            }
+          } else {
+            showNotice('err', fallbackRes.error || "PPTX faylini saqlash va botga yuborishda xatolik.");
+          }
         }
       })();
     }
   };
 
   const isStaffMember = isAdmin || isManager || staffRole === 'support';
-  const inDirectGameLink =
-    Boolean(initialGameCode) && (mobileTab === 'games' || desktopView === 'games');
   const telegramOnlyBlocked =
     !authBooting &&
     telegramConfigured &&
     (siteConfig.telegramOnlyMode ?? true) &&
     !inTelegramWebApp &&
     !isStaffMember &&
-    !impersonationRestore &&
-    !inDirectGameLink;
+    !impersonationRestore;
 
   if (telegramOnlyBlocked) {
     const botHandle = botUsername || 'SlaydCanvaBot';
@@ -1874,15 +1904,6 @@ export default function App() {
               onDeleteCloudProject={(id) => void handleDeleteCloudProject(id)}
             />
           )}
-          {mobileTab === 'games' && (
-            <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
-              <TeacherGameHub
-                onBack={() => setMobileTab('home')}
-                initialRoomCode={initialGameCode || undefined}
-                telegramUser={telegramUser}
-              />
-            </div>
-          )}
         </div>
       )}
 
@@ -1898,17 +1919,6 @@ export default function App() {
             telegramSessionToken={tgSessionToken}
             onRequestTopUp={() => setDesktopTopUpOpen(true)}
             onGenerated={handleAiGenerated}
-          />
-        </div>
-      )}
-
-      {/* Desktop Teacher Game Hub View */}
-      {desktopView === 'games' && (
-        <div className="hidden md:flex flex-1 flex-col min-h-0 overflow-y-auto">
-          <TeacherGameHub
-            onBack={() => setDesktopView('services')}
-            initialRoomCode={initialGameCode || undefined}
-            telegramUser={telegramUser}
           />
         </div>
       )}
@@ -2170,7 +2180,7 @@ export default function App() {
         </div>
       )}
 
-      {telegramUser && !isStaffMember && !impersonationRestore && !inDirectGameLink && missingSubChannels.length > 0 && (
+      {telegramUser && !isStaffMember && !impersonationRestore && missingSubChannels.length > 0 && (
         <div className="fixed inset-0 z-55 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white border border-zinc-200 rounded-2xl shadow-2xl overflow-hidden">
             <div className="bg-[#111113] text-white px-5 py-4 flex items-center gap-2.5">
@@ -2193,15 +2203,6 @@ export default function App() {
                     href={ch.inviteUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={(e) => {
-                      const webApp = (window as TelegramWebAppWindow).Telegram?.WebApp as
-                        | { openTelegramLink?: (url: string) => void }
-                        | undefined;
-                      if (webApp?.openTelegramLink && /^https?:\/\/t\.me\//i.test(ch.inviteUrl)) {
-                        e.preventDefault();
-                        webApp.openTelegramLink(ch.inviteUrl);
-                      }
-                    }}
                     className="flex items-center justify-between gap-3 p-3 rounded-xl border border-zinc-200 bg-zinc-50 hover:border-red-500 hover:bg-red-50/40 transition-colors"
                   >
                     <div className="min-w-0">

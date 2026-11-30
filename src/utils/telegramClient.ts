@@ -2045,13 +2045,7 @@ export async function adminUpsertMandatoryChannel(
     enabled: boolean;
     priority: number;
   }
-): Promise<{
-  ok: boolean;
-  channels?: MandatoryChannelRecord[];
-  checkOk?: boolean;
-  checkMessage?: string;
-  error?: string;
-}> {
+): Promise<{ ok: boolean; channels?: MandatoryChannelRecord[]; error?: string }> {
   const res = await fetch('/api/admin/channels', {
     method: 'POST',
     credentials: 'same-origin',
@@ -2064,17 +2058,10 @@ export async function adminUpsertMandatoryChannel(
   const data = (await res.json().catch(() => ({}))) as {
     ok?: boolean;
     channels?: MandatoryChannelRecord[];
-    checkOk?: boolean;
-    checkMessage?: string;
     error?: string;
   };
   if (!res.ok) return { ok: false, error: data.error || 'Kanal saqlanmadi.' };
-  return {
-    ok: true,
-    channels: Array.isArray(data.channels) ? data.channels : [],
-    checkOk: typeof data.checkOk === 'boolean' ? data.checkOk : undefined,
-    checkMessage: typeof data.checkMessage === 'string' ? data.checkMessage : undefined,
-  };
+  return { ok: true, channels: Array.isArray(data.channels) ? data.channels : [] };
 }
 
 export async function adminTestMandatoryChannel(
@@ -2125,6 +2112,107 @@ export async function adminDeleteMandatoryChannel(
   if (!res.ok) return { ok: false, error: data.error || "Kanal o'chirib bo'lmadi." };
   return { ok: true, channels: Array.isArray(data.channels) ? data.channels : [] };
 }
+
+export async function sendProjectPptxFallbackToBot(params: {
+  sessionToken?: string | null;
+  projectId?: string;
+  title?: string;
+  pages?: unknown[];
+  caption?: string;
+  serviceId?: string;
+  serviceTitle?: string;
+}): Promise<{
+  ok: boolean;
+  file?: UserFileRecord;
+  downloadPath?: string;
+  sentToTelegram?: boolean;
+  telegramError?: string;
+  error?: string;
+}> {
+  if (!params.sessionToken) {
+    return { ok: false, error: 'Telegram sessiyasi topilmadi.' };
+  }
+  const hasPages = Array.isArray(params.pages) && params.pages.length > 0;
+  const useProjectEndpoint = Boolean(params.projectId && !hasPages);
+  const url = useProjectEndpoint
+    ? `/api/projects/${encodeURIComponent(params.projectId!)}/send-pptx-telegram`
+    : '/api/ai/send-pptx-bot';
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...getTelegramAuthHeaders(params.sessionToken),
+      },
+      body: JSON.stringify(
+        useProjectEndpoint
+          ? {
+              caption: params.caption,
+              serviceId: params.serviceId,
+              serviceTitle: params.serviceTitle,
+            }
+          : {
+              title: params.title,
+              pages: params.pages,
+              caption: params.caption,
+              serviceId: params.serviceId,
+              serviceTitle: params.serviceTitle,
+            }
+      ),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      file?: UserFileRecord;
+      downloadPath?: string;
+      sentToTelegram?: boolean;
+      telegramError?: string;
+      error?: string;
+    };
+    if (!res.ok) {
+      if (params.projectId && !useProjectEndpoint) {
+        const retryRes = await fetch(
+          `/api/projects/${encodeURIComponent(params.projectId)}/send-pptx-telegram`,
+          {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              ...getTelegramAuthHeaders(params.sessionToken),
+            },
+            body: JSON.stringify({
+              caption: params.caption,
+              serviceId: params.serviceId,
+              serviceTitle: params.serviceTitle,
+            }),
+          }
+        );
+        const retryData = (await retryRes.json().catch(() => ({}))) as typeof data;
+        if (retryRes.ok) {
+          return {
+            ok: true,
+            file: retryData.file,
+            downloadPath: retryData.downloadPath,
+            sentToTelegram: Boolean(retryData.sentToTelegram),
+            telegramError: retryData.telegramError,
+          };
+        }
+      }
+      return { ok: false, error: data.error || 'PPTX faylini botga yuborib bo‘lmadi.' };
+    }
+    return {
+      ok: true,
+      file: data.file,
+      downloadPath: data.downloadPath,
+      sentToTelegram: Boolean(data.sentToTelegram),
+      telegramError: data.telegramError,
+    };
+  } catch {
+    return { ok: false, error: "Server bilan bog'lanib bo'lmadi." };
+  }
+}
+
 
 
 

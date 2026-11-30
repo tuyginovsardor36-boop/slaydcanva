@@ -37,9 +37,7 @@ import {
 import {
   AcademicDocChapter,
   buildAcademicWordDocument,
-  buildTeacherPackWordDocument,
   GeneratedAcademicDocData,
-  GeneratedTeacherPackData,
 } from '../utils/academicWordBuilder';
 import { getTelegramAuthHeaders } from '../utils/telegramClient';
 import {
@@ -167,28 +165,6 @@ interface AiServicesViewProps {
 }
 
 export const ServiceThumbnail: React.FC<{ id: AiServiceId }> = ({ id }) => {
-  if (id === 'teacher_lesson_pack') {
-    return (
-      <div className="w-full h-20 rounded-lg overflow-hidden border border-emerald-200 bg-emerald-50/50 p-2 flex flex-col justify-between">
-        <div className="flex items-center justify-between">
-          <div className="h-1.5 w-14 rounded-full bg-emerald-200" />
-          <span className="text-[8px] font-bold px-1.5 py-0.5 rounded-xs text-white bg-emerald-700">
-            O'QITUVCHI
-          </span>
-        </div>
-        <div className="space-y-1">
-          <div className="h-1.5 w-full rounded-xs bg-emerald-900/80" />
-          <div className="h-1 w-4/5 rounded-xs bg-emerald-300" />
-          <div className="h-1 w-3/5 rounded-xs bg-emerald-300" />
-        </div>
-        <div className="flex items-center justify-between pt-1 border-t border-emerald-100 text-[9px] text-emerald-800 font-medium">
-          <span>45-min Konspekt</span>
-          <span>Slayd + Test</span>
-        </div>
-      </div>
-    );
-  }
-
   if (id === 'independent_work_word' || id === 'course_work_word' || id === 'essay_article_word') {
     const badge = id === 'course_work_word' ? 'KURS ISHI' : id === 'essay_article_word' ? 'MAQOLA' : 'MUSTAQIL ISH';
     const accent = id === 'course_work_word' ? '#0F766E' : id === 'essay_article_word' ? '#7C3AED' : '#1E40AF';
@@ -352,11 +328,10 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
     selectedService === 'academic_wave_pptx' || selectedService === 'white_card_pptx';
   const isAiCanvasService = selectedService === 'ai_canvas_design';
   const isSlideGroup = isPptxService || isAiCanvasService;
-  const isTeacherPack = selectedService === 'teacher_lesson_pack';
   const isIndependentWork = selectedService === 'independent_work_word';
   const isCourseWork = selectedService === 'course_work_word';
   const isEssayArticle = selectedService === 'essay_article_word';
-  const isAcademicWordService = isIndependentWork || isCourseWork || isEssayArticle || isTeacherPack;
+  const isAcademicWordService = isIndependentWork || isCourseWork || isEssayArticle;
   const isNotebookService = selectedService === 'stitched_notebook_pdf';
 
   const effectiveSlideCount = Math.min(30, Math.max(5, slideCount || 7));
@@ -371,13 +346,11 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
     ? computeServicePrice(selectedService, effectiveSlideCount, effectivePricing)
     : isAiCanvasService
       ? computeServicePrice('ai_canvas_design', effectiveCanvasCount, effectivePricing)
-      : isTeacherPack
-        ? computeServicePrice('teacher_lesson_pack', 7, effectivePricing)
-        : isAcademicWordService
-          ? computeServicePrice(selectedService, activeSectionCount, effectivePricing)
-          : isNotebookService
-            ? computeServicePrice('stitched_notebook_pdf', taskCount, effectivePricing)
-            : computeServicePrice('five_block_infographic', 1, effectivePricing);
+      : isAcademicWordService
+        ? computeServicePrice(selectedService, activeSectionCount, effectivePricing)
+        : isNotebookService
+          ? computeServicePrice('stitched_notebook_pdf', taskCount, effectivePricing)
+          : computeServicePrice('five_block_infographic', 1, effectivePricing);
 
   const pptxCfg =
     effectivePricing.services[
@@ -401,43 +374,32 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
     ? `${pptxCfg.baseLimit} gacha ${formatSom(pptxCfg.basePrice)} · +1 slayd ${formatSom(pptxCfg.extraStepPrice)}`
     : isAiCanvasService
       ? `${canvasCfg.baseLimit} gacha ${formatSom(canvasCfg.basePrice)} · +1 slayd ${formatSom(canvasCfg.extraStepPrice)}`
-      : isTeacherPack
-        ? `To'plam: Dars ishlanmasi + Slayd + Test ${formatSom(effectivePricing.services.teacher_lesson_pack?.basePrice || 5000)}`
-        : isAcademicWordService
-          ? isEssayArticle
-            ? `Standart ${formatSom(wordCfg.basePrice)} · Kengaytirilgan +${formatSom(wordCfg.extraStepPrice)}`
-            : `${wordCfg.baseLimit} bob gacha ${formatSom(wordCfg.basePrice)} · +1 bob ${formatSom(wordCfg.extraStepPrice)}`
-          : isNotebookService
-            ? `${nbCfg.baseLimit} blok gacha ${formatSom(nbCfg.basePrice)} · +1 blok ${formatSom(nbCfg.extraStepPrice)}`
-            : null;
+      : isAcademicWordService
+        ? isEssayArticle
+          ? `Standart ${formatSom(wordCfg.basePrice)} · Kengaytirilgan +${formatSom(wordCfg.extraStepPrice)}`
+          : `${wordCfg.baseLimit} bob gacha ${formatSom(wordCfg.basePrice)} · +1 bob ${formatSom(wordCfg.extraStepPrice)}`
+        : isNotebookService
+          ? `${nbCfg.baseLimit} blok gacha ${formatSom(nbCfg.basePrice)} · +1 blok ${formatSom(nbCfg.extraStepPrice)}`
+          : null;
 
   const hasEnoughBalance = balance >= currentPrice;
 
   const activeCategory =
     isSlideGroup
       ? 'slides'
-      : isTeacherPack
-        ? 'teacher_pack'
-        : isIndependentWork
-          ? 'independent_work'
-          : isCourseWork
-            ? 'course_work'
-            : isEssayArticle
-              ? 'essay_article'
-              : 'tools';
+      : isIndependentWork
+        ? 'independent_work'
+        : isCourseWork
+          ? 'course_work'
+          : isEssayArticle
+            ? 'essay_article'
+            : 'tools';
 
   const getPrimaryGroupPrice = (groupId: string) => {
     if (groupId === 'slides') {
       return isSlideGroup
         ? currentPrice
         : effectivePricing.services.academic_wave_pptx.basePrice;
-    }
-    if (groupId === 'teacher_pack') {
-      return (
-        effectivePricing.services.teacher_lesson_pack?.basePrice ??
-        DEFAULT_PRICING_SETTINGS.services.teacher_lesson_pack?.basePrice ??
-        5000
-      );
     }
     if (groupId === 'independent_work') {
       return (
@@ -462,20 +424,12 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
 
   const renderPrimaryIcon = (groupId: string) => {
     if (groupId === 'slides') return <Presentation className="w-4 h-4" />;
-    if (groupId === 'teacher_pack') return <BookOpen className="w-4 h-4" />;
     if (groupId === 'independent_work') return <FileText className="w-4 h-4" />;
     if (groupId === 'course_work') return <GraduationCap className="w-4 h-4" />;
     return <PenTool className="w-4 h-4" />;
   };
 
-  const quickSamples = isTeacherPack
-    ? [
-        "Boshlang'ich sinf texnologiya fani mazmuni va amaliy mashg'ulotlari",
-        "5-sinf Matematika: Oddiy kasrlar va ular ustida amallar",
-        "7-sinf Ona tili: Ot so'z turkumi va uning sintaktik vazifasi",
-        "9-sinf Fizika: Nyutonning ikkinchi qonuni va dinamika asoslari",
-      ]
-    : isNotebookService
+  const quickSamples = isNotebookService
     ? [
         'Python: sikllar va funksiyalar',
         'Fizika: Nyuton qonunlari masalalari',
@@ -535,7 +489,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
     const isSplitPptx = isPptxService && effectiveSlideCount > 8;
     const isFourPartPptx = isPptxService && effectiveSlideCount > 13;
     const isSplitCanvas = isAiCanvasService && effectiveCanvasCount > 4;
-    const isSplitWord = isAcademicWordService && !isTeacherPack;
+    const isSplitWord = isAcademicWordService;
     const isSplitRequest = isSplitPptx || isSplitCanvas || isSplitWord;
     setIsFourStageJob(isSplitWord || isFourPartPptx || (isAiCanvasService && effectiveCanvasCount > 8));
 
@@ -1022,91 +976,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
 
         setPipelineStep(3);
 
-        if (selectedService === 'teacher_lesson_pack') {
-          const packData = payload.data as GeneratedTeacherPackData;
-          const built = buildTeacherPackWordDocument(packData, meta);
-          builtWordDoc = built.wordDoc;
-          docTitle = built.docTitle || cleanTopic;
-          const lessonSlides: GeneratedSlideItem[] = [
-            {
-              tag: "KIRISH",
-              title: "Dars maqsadi va kutilayotgan natijalar",
-              subtitle: "Bugungi 45 daqiqalik darsda nimalarni o'rganamiz?",
-              layout: 'three_columns',
-              blocks: [
-                { heading: "Ta'limiy maqsad", body: packData.objectives?.educational || "Yangi nazariy tushunchalarni o'zlashtirish va amalda qo'llash" },
-                { heading: "Tarbiyaviy maqsad", body: packData.objectives?.upbringing || "Jamoada ishlash va fanga bo'lgan qiziqishni oshirish" },
-                { heading: "Rivojlantiruvchi maqsad", body: packData.objectives?.developmental || "Mantiqiy fikrlash va mustaqil xulosalar chiqarish" },
-              ],
-            },
-            {
-              tag: "REJA",
-              title: "Darsning 45 daqiqalik xronometraji",
-              subtitle: "Bosqichlar ketma-ketligi va rejalashtirilgan vaqt",
-              layout: 'steps',
-              blocks: (packData.stages || []).slice(0, 4).map((st) => ({
-                heading: `${st.title} (${st.allocatedTime})`,
-                body: st.teacherActivity,
-              })),
-            },
-            {
-              tag: "YANGI MAVZU",
-              title: "Asosiy qoidalar va tushunchalar",
-              subtitle: "Mavzu bo'yicha tayanch ma'lumotlar",
-              layout: 'three_columns',
-              blocks: (packData.lessonContentBody || []).slice(0, 3).map((p, idx) => ({
-                heading: `${idx + 1}-qoida / tushuncha`,
-                body: p,
-              })),
-            },
-            {
-              tag: "MUSTAHKAMLASH",
-              title: "Amaliy topshiriq va interaktiv mashg'ulot",
-              subtitle: "Guruhlarda va juftliklarda ishlash",
-              layout: 'grid_2x2',
-              blocks: [
-                { heading: "1-topshiriq (Klaster)", body: "Mavzuga oid kalit so'zlardan klaster hosil qiling va mohiyatini tushuntiring." },
-                { heading: "2-topshiriq (Keys)", body: "Amaliy muammoli vaziyatni tahlil qiling va optimal yechimni toping." },
-              ],
-            },
-            {
-              tag: "NAZORAT",
-              title: "Bilimlarni baholash va testlar",
-              subtitle: "4 variantli nazorat savollari",
-              layout: 'three_columns',
-              blocks: (packData.controlTests || []).slice(0, 3).map((t, idx) => ({
-                heading: `${idx + 1}-savol: ${t.question.slice(0, 50)}...`,
-                body: `A) ${t.options?.A} | B) ${t.options?.B} (To'g'ri: ${t.correctAnswer})`,
-              })),
-            },
-            {
-              tag: "UYGA VAZIFA",
-              title: "Uyga vazifa va yakuniy xulosa",
-              subtitle: "Mustaqil bajarish uchun ko'rsatma",
-              layout: 'grid_2x2',
-              blocks: [
-                { heading: "Uyga vazifa", body: packData.homework || "Darslikdagi mavzuni to'liq o'qib, konspekt qilish va amaliy misollarni yechish." },
-                { heading: "Manbalar", body: "ZiyoNET axborot-ta'lim portali materiallarini o'rganish." },
-              ],
-            },
-          ];
-          builtPages = buildAcademicWaveDeck(
-            {
-              deckTitle: packData.lessonTitle || cleanTopic,
-              deckSubtitle: `${packData.subject || "Fan"} · ${packData.gradeLevel || "Sinf"} · 45 daqiqalik dars taqdimoti`,
-              footerTopic: cleanTopic,
-              planItems: [
-                { tag: "01", title: "Dars maqsadi va vazifalari" },
-                { tag: "02", title: "Dars xronometraji va yangi mavzu" },
-                { tag: "03", title: "Mustahkamlash va test sinovi" },
-                { tag: "04", title: "Xulosa va uyga vazifa" },
-              ],
-              slides: lessonSlides,
-              references: packData.references || [],
-            },
-            meta
-          );
-        } else if (selectedService === 'academic_wave_pptx') {
+        if (selectedService === 'academic_wave_pptx') {
           const deckData = payload.data as GeneratedSlideDeckData;
           builtPages = buildAcademicWaveDeck(deckData, meta);
           docTitle = deckData.deckTitle || cleanTopic;
@@ -1276,7 +1146,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
                   <BookOpen className="w-3.5 h-3.5" />
                   <span>{tool.shortTitle}</span>
                   <span className={`font-mono tabular-nums text-[11px] ${active ? 'text-zinc-300' : 'text-zinc-500'}`}>
-                    ({formatSom(effectivePricing.services[tool.id]?.basePrice || 5000)})
+                    ({formatSom(effectivePricing.services[tool.id].basePrice)})
                   </span>
                 </button>
               );
@@ -1649,111 +1519,8 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
               </div>
             )}
 
-            {/* Teacher Lesson Pack Controls */}
-            {isTeacherPack && (
-              <div className="space-y-2.5 bg-emerald-50/40 border border-emerald-200 rounded-xl p-3">
-                <div className="flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-900">
-                    <BookOpen className="w-3.5 h-3.5 text-emerald-700" />
-                    <span>O'qituvchi To'plami konfiguratsiyasi (Maktab ta'limi DTS)</span>
-                  </span>
-                  <span className="text-[10px] font-medium text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded-full">
-                    45 daqiqalik dars
-                  </span>
-                </div>
-
-                {/* Quick Grade Selector */}
-                <div className="space-y-1">
-                  <span className="text-[11px] font-semibold text-slate-700">Sinfni tezkor tanlash:</span>
-                  <div className="flex flex-wrap gap-1">
-                    {[
-                      "1-sinf",
-                      "2-sinf",
-                      "3-sinf",
-                      "4-sinf (Boshlang'ich)",
-                      "5-sinf",
-                      "6-sinf",
-                      "7-sinf",
-                      "8-sinf",
-                      "9-sinf",
-                      "10-sinf",
-                      "11-sinf",
-                    ].map((g) => {
-                      const active = course === g;
-                      return (
-                        <button
-                          key={g}
-                          type="button"
-                          onClick={() => setCourse(g)}
-                          className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-                            active
-                              ? 'bg-emerald-700 text-white'
-                              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          {g}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Quick Subject Selector */}
-                <div className="space-y-1">
-                  <span className="text-[11px] font-semibold text-slate-700">Fanni tezkor tanlash:</span>
-                  <div className="flex flex-wrap gap-1">
-                    {[
-                      "Texnologiya",
-                      "Matematika",
-                      "Ona tili",
-                      "Adabiyot",
-                      "Tarix",
-                      "Fizika",
-                      "Kimyo",
-                      "Biologiya",
-                      "Ingliz tili",
-                      "Informatika",
-                      "Tasviriy san'at",
-                    ].map((f) => {
-                      const active = subject === f;
-                      return (
-                        <button
-                          key={f}
-                          type="button"
-                          onClick={() => setSubject(f)}
-                          className={`px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-                            active
-                              ? 'bg-emerald-700 text-white'
-                              : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
-                          }`}
-                        >
-                          {f}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* All-in-one Pack Features Highlight */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px] text-slate-600">
-                  <div className="bg-white border border-emerald-100 rounded-lg p-2">
-                    <span className="font-bold text-slate-800 block">📄 45-min Dars Ishlanmasi</span>
-                    <span>Maqsadlar, kompetensiyalar, texnologik xronometraj va konspekt (.docx)</span>
-                  </div>
-                  <div className="bg-white border border-emerald-100 rounded-lg p-2">
-                    <span className="font-bold text-slate-800 block">📊 Ko'rgazmali Slaydlar</span>
-                    <span>Dars taqdimoti: titul, reja, qoidalar, topshiriq va xulosalar (.pptx)</span>
-                  </div>
-                  <div className="bg-white border border-emerald-100 rounded-lg p-2">
-                    <span className="font-bold text-slate-800 block">📝 5 ta Nazorat Testi</span>
-                    <span>4 variantli (A,B,C,D) sinov savollari va to'g'ri javoblar kaliti</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
             {/* Academic Work / Essay Style Selector */}
-            {isAcademicWordService && !isTeacherPack && (
+            {isAcademicWordService && (
               <div className="space-y-1.5">
                 <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
                   <Palette className="w-3.5 h-3.5 text-red-600" />

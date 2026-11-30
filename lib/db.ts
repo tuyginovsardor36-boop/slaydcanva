@@ -73,7 +73,6 @@ export interface ServicePricingConfig {
   academic_wave_pptx: { basePrice: number; baseLimit: number; extraStepPrice: number };
   white_card_pptx: { basePrice: number; baseLimit: number; extraStepPrice: number };
   ai_canvas_design: { basePrice: number; baseLimit: number; extraStepPrice: number };
-  teacher_lesson_pack?: { basePrice: number; baseLimit: number; extraStepPrice: number };
   independent_work_word: { basePrice: number; baseLimit: number; extraStepPrice: number };
   course_work_word: { basePrice: number; baseLimit: number; extraStepPrice: number };
   essay_article_word: { basePrice: number; baseLimit: number; extraStepPrice: number };
@@ -274,7 +273,6 @@ export const DEFAULT_PRICING_SETTINGS: AppPricingSettings = {
     academic_wave_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
     white_card_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
     ai_canvas_design: { basePrice: 3000, baseLimit: 3, extraStepPrice: 500 },
-    teacher_lesson_pack: { basePrice: 5000, baseLimit: 7, extraStepPrice: 500 },
     independent_work_word: { basePrice: 5000, baseLimit: 2, extraStepPrice: 1500 },
     course_work_word: { basePrice: 9000, baseLimit: 3, extraStepPrice: 2000 },
     essay_article_word: { basePrice: 4000, baseLimit: 1, extraStepPrice: 1000 },

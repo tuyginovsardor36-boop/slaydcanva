@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
+import dns from 'node:dns/promises';
 import fs from 'node:fs/promises';
+import net from 'node:net';
 import path from 'node:path';
 import express from 'express';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
@@ -84,17 +86,11 @@ import {
   dbUpsertSupportTicket,
   isNeonConfigured,
 } from '../lib/db.ts';
-import {
-  createOnlineGameRoom,
-  getOnlineGameRoomPublic,
-  joinOnlineGameRoom,
-} from '../lib/onlineGameServer.ts';
 
 type AiServiceId =
   | 'academic_wave_pptx'
   | 'white_card_pptx'
   | 'ai_canvas_design'
-  | 'teacher_lesson_pack'
   | 'independent_work_word'
   | 'course_work_word'
   | 'essay_article_word'
@@ -835,99 +831,11 @@ async function saveStoredMandatoryChannels(
   return sorted;
 }
 
-const channelErrorPersistCooldown = new Map<string, number>();
-
-async function markChannelCheckErrorThrottled(channelId: string, message: string) {
-  const now = Date.now();
-  const last = channelErrorPersistCooldown.get(channelId) || 0;
-  if (now - last < 60_000) return;
-  channelErrorPersistCooldown.set(channelId, now);
-  try {
-    const existing = await getStoredMandatoryChannels();
-    const target = existing.find((c) => c.id === channelId);
-    if (!target) return;
-    if (target.lastCheckStatus === 'error' && target.lastCheckMessage === message) return;
-    await saveStoredMandatoryChannels(
-      existing.map((c) =>
-        c.id === channelId
-          ? {
-              ...c,
-              lastCheckStatus: 'error',
-              lastCheckMessage: message,
-              lastCheckedAt: now,
-            }
-          : c
-      )
-    );
-  } catch {
-    // Ignore background diagnostic save failure
-  }
-}
-
-async function verifyBotInChannel(chatId: string): Promise<{ ok: boolean; message: string }> {
-  if (!getTelegramBotToken()) {
-    return { ok: false, message: 'TELEGRAM_BOT_TOKEN kiritilmagan.' };
-  }
-  try {
-    const [chatRes, meRes] = await Promise.all([
-      telegramApi('getChat', { chat_id: chatId }),
-      telegramApi('getMe', {}),
-    ]);
-    if (!chatRes.ok || !chatRes.result) {
-      const desc = String(chatRes.description || '');
-      if (desc.toLowerCase().includes('chat not found')) {
-        return {
-          ok: false,
-          message: `Kanal topilmadi (${chatId}). @username ni tekshiring yoki yopiq kanal bo'lsa -100... ID kiriting.`,
-        };
-      }
-      return {
-        ok: false,
-        message: desc || "Kanal topilmadi yoki bot qo'shilmagan.",
-      };
-    }
-    if (!meRes.ok || !meRes.result || typeof meRes.result !== 'object') {
-      return {
-        ok: false,
-        message: meRes.description || "Bot ma'lumotini olib bo'lmadi.",
-      };
-    }
-    const botId = Number((meRes.result as { id?: number }).id);
-    const memberRes = await telegramApi('getChatMember', {
-      chat_id: chatId,
-      user_id: botId,
-    });
-    const memberStatus = (memberRes.result as { status?: string } | undefined)?.status;
-    if (memberRes.ok && (memberStatus === 'administrator' || memberStatus === 'creator')) {
-      return {
-        ok: true,
-        message: 'Bot kanalda admin — obuna tekshiruvi ishlaydi.',
-      };
-    }
-    return {
-      ok: false,
-      message: "Bot kanalga admin qilinmagan! Kanal sozlamalaridan botni Admin qilib qo'shing.",
-    };
-  } catch (err) {
-    return {
-      ok: false,
-      message: err instanceof Error ? err.message : 'Tekshiruvda xatolik.',
-    };
-  }
-}
-
 async function checkUserMandatorySubscriptions(telegramId: string): Promise<{
   ok: boolean;
   missingChannels: Array<{ id: string; title: string; chatId: string; inviteUrl: string }>;
 }> {
-  const channels = (await getStoredMandatoryChannels())
-    .filter((c) => c.enabled)
-    .map((c) => ({
-      ...c,
-      inviteUrl: c.inviteUrl || (c.chatId.startsWith('@') ? `https://t.me/${c.chatId.slice(1)}` : ''),
-    }))
-    .filter((c) => Boolean(c.inviteUrl));
-
+  const channels = (await getStoredMandatoryChannels()).filter((c) => c.enabled && c.inviteUrl);
   if (channels.length === 0) {
     return { ok: true, missingChannels: [] };
   }
@@ -938,7 +846,7 @@ async function checkUserMandatorySubscriptions(telegramId: string): Promise<{
   if (staff?.isStaff) {
     return { ok: true, missingChannels: [] };
   }
-  const numericUserId = Number(String(telegramId).trim());
+  const numericUserId = Number(telegramId);
   if (!Number.isSafeInteger(numericUserId)) {
     return { ok: true, missingChannels: [] };
   }
@@ -951,23 +859,7 @@ async function checkUserMandatorySubscriptions(telegramId: string): Promise<{
           user_id: numericUserId,
         });
         if (!resp.ok || !resp.result || typeof resp.result !== 'object') {
-          const desc = String(resp.description || '').toLowerCase();
-          // Telegram returns these errors when the bot CAN inspect the chat, but this specific user has not joined
-          if (
-            desc.includes('user not found') ||
-            desc.includes('not a member') ||
-            desc.includes('participant_id_invalid') ||
-            desc.includes('user_id_invalid')
-          ) {
-            return { ch, subscribed: false };
-          }
-          // Channel-level / bot-permission error (e.g. "member list is inaccessible", "chat not found")
-          const errNote = desc.includes('member list is inaccessible')
-            ? "Bot kanalga admin qilinmagan! Botni kanalga Admin qilib qo'shing."
-            : desc.includes('chat not found')
-              ? `Kanal topilmadi (${ch.chatId}). @username yoki -100... ID ni tekshiring.`
-              : String(resp.description || "Bot kanal a'zolarini tekshira olmadi.");
-          void markChannelCheckErrorThrottled(ch.id, errNote);
+          // If bot lacks admin access or chat is unreachable, do not lock out legitimate users
           return { ch, subscribed: true };
         }
         const member = resp.result as { status?: string; is_member?: boolean };
@@ -2711,25 +2603,6 @@ app.post('/api/ai/generate', async (req, res) => {
     const institution =
       typeof body.institution === 'string' ? body.institution.trim().slice(0, 160) : '';
     const subject = typeof body.subject === 'string' ? body.subject.trim().slice(0, 160) : '';
-    const course = typeof body.course === 'string' ? body.course.trim().slice(0, 100) : '';
-    const authorName = typeof body.authorName === 'string' ? body.authorName.trim().slice(0, 100) : '';
-    const teacher = typeof body.teacher === 'string' ? body.teacher.trim().slice(0, 100) : '';
-
-    const getServiceName = (id: string) => {
-      switch (id) {
-        case 'academic_wave_pptx': return "Slayd · Akademik to'lqin";
-        case 'white_card_pptx': return "Slayd · Oq kartochkali";
-        case 'teacher_lesson_pack': return "O'qituvchi to'plami (Konspekt + Slayd)";
-        case 'referat_docx':
-        case 'independent_work_word': return "Mustaqil ish (Referat)";
-        case 'kurs_ishi_docx':
-        case 'course_work_word': return "Kurs ishi";
-        case 'maqola_docx':
-        case 'essay_article_word': return "Esse va Ilmiy maqola";
-        default: return "AI Xizmat";
-      }
-    };
-    const serviceTitle = getServiceName(body.serviceId);
 
     const [pricing, siteConfig] = await Promise.all([
       getEffectivePricingSettings(),
@@ -3268,28 +3141,6 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
       data.references = normalizeReferenceList(data.references);
       data.topicImages = realPhotos;
 
-      if (tgUser && (!splitMode || splitMode === 'single')) {
-        void (async () => {
-          try {
-            const cleanDeckTitle = typeof data.deckTitle === 'string' && data.deckTitle.trim() ? data.deckTitle.trim() : topic;
-            const pptxBuf = await buildDynamicPresentationPptx(cleanDeckTitle, serviceTitle);
-            const safeName = `${cleanDeckTitle.replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim().replace(/\s+/g, '_').slice(0, 50) || 'taqdimot'}.pptx`;
-            await saveAndMaybeSendUserFile({
-              user: tgUser,
-              rawFileName: safeName,
-              fileBuffer: pptxBuf,
-              serviceId: body.serviceId,
-              serviceTitle: `${serviceTitle}: ${cleanDeckTitle}`,
-              caption: `✨ ${serviceTitle}: ${cleanDeckTitle}`,
-              sendToTelegram: true,
-              forceTelegram: true,
-            });
-          } catch (autoSlideErr) {
-            console.warn('[Auto-send slide to telegram failed]', autoSlideErr);
-          }
-        })();
-      }
-
       sendAiJson({ serviceId: body.serviceId, data });
       return;
     }
@@ -3666,189 +3517,6 @@ QAT'IY QOIDALAR:
       }
       data.topicImages = realDocPhotos;
 
-      if (tgUser) {
-        void (async () => {
-          try {
-            const cleanDocTitle = typeof data.workTitle === 'string' && data.workTitle.trim() ? data.workTitle.trim() : topic;
-            const docxBuf = await buildDynamicWordDocx(cleanDocTitle, serviceTitle);
-            const safeName = `${cleanDocTitle.replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim().replace(/\s+/g, '_').slice(0, 50) || 'hujjat'}.docx`;
-            await saveAndMaybeSendUserFile({
-              user: tgUser,
-              rawFileName: safeName,
-              fileBuffer: docxBuf,
-              serviceId: body.serviceId,
-              serviceTitle: `${serviceTitle}: ${cleanDocTitle}`,
-              caption: `📄 ${serviceTitle}: ${cleanDocTitle}`,
-              sendToTelegram: true,
-              forceTelegram: true,
-            });
-          } catch (autoDocErr) {
-            console.warn('[Auto-send doc to telegram failed]', autoDocErr);
-          }
-        })();
-      }
-
-      sendAiJson({ serviceId: body.serviceId, data });
-      return;
-    }
-
-    if (body.serviceId === 'teacher_lesson_pack') {
-      const lessonTitle = topic.trim() || "Boshlang'ich sinf texnologiya fani mazmuni";
-      const gradeStr = course || "Boshlang'ich sinf (1-4 sinf)";
-      const subjectStr = subject || "Texnologiya fani";
-
-      const prompt = `
-Dars mavzusi: "${lessonTitle}"
-Fan: "${subjectStr}"
-Sinf: "${gradeStr}"
-Ta'lim muassasasi: "${institution || "Umumta'lim maktabi"}"
-O'qituvchi: "${authorName || teacher || "Mutaxassis o'qituvchi"}"
-Qo'shimcha ko'rsatma: "${details || "Maktabgacha va maktab ta'limi vazirligi standartlariga to'liq mos dars ishlanmasi, texnologik xaritasi va nazorat testlarini yarat"}"
-
-VAZIFA: O'zbekiston maktab ta'limi Davlat Ta'lim Standartlariga (DTS) to'liq mos 45 daqiqalik dars ishlanmasi paketini JSON ko'rinishida shakllantir:
-1. lessonTitle: mavzu nomi
-2. gradeLevel: sinf
-3. subject: fan nomi
-4. objectives:
-   - educational: ta'limiy maqsad (aniq va tushunarli)
-   - developmental: rivojlantiruvchi maqsad
-   - upbringing: tarbiyaviy maqsad
-5. competencies:
-   - core: 3 ta tayanch kompetensiya
-   - subjectSpecific: 2 ta fanga oid kompetensiya
-6. methodology:
-   - lessonType: dars turi (masalan, "Yangi bilim beruvchi va amaliy ko'nikmalarni rivojlantiruvchi dars")
-   - methods: 4 ta interaktiv metod (masalan: "Klaster", "Aqliy hujum", "Keys-stadi", "B/B/B")
-   - equipment: dars jihozlari (slaydlar, ko'rgazmalar, tarqatmalar)
-7. stages: 6 ta bosqich:
-   - 1. Tashkiliy qism (3 daqiqa)
-   - 2. O'tilgan mavzuni so'rash va mustahkamlash (7 daqiqa - 3 ta savol)
-   - 3. Yangi mavzu bayoni (20 daqiqa - asosiy tushunchalar, qoidalar, ko'rgazmali misollar)
-   - 4. Yangi mavzuni mustahkamlash (10 daqiqa - amaliy mashq, klaster)
-   - 5. O'quvchilarni baholash va rag'batlantirish (3 daqiqa)
-   - 6. Uyga vazifa berish (2 daqiqa)
-   Har bir bosqich uchun: stageNumber, title, allocatedTime, teacherActivity, studentActivity, method
-8. lessonContentBody: Yangi mavzuni o'qituvchi o'quvchilarga qanday tushuntirishi bayon etilgan 3-4 ta to'liq, ilmiy-ommabop o'zbekcha paragraf.
-9. controlTests: 5 ta to'rt variantli (A, B, C, D) nazorat test savoli, har birida question, options: {A, B, C, D}, correctAnswer ("A" / "B" / "C" / "D").
-10. homework: aniq uyga vazifa ko'rsatmasi.
-11. references: 4-5 ta me'yoriy va o'quv-uslubiy adabiyot.
-`;
-
-      const data = (await generateStructuredJson({
-        schemaName: 'teacher_lesson_pack_doc',
-        prompt,
-        systemInstruction:
-          "Siz O'zbekiston Respublikasi Maktabgacha va maktab ta'limi tizimi bo'yicha katta metodist-pedagogsiz. O'qituvchilar uchun 45 daqiqalik namunaviy dars ishlanmasi, texnologik xarita, konspekt va nazorat testlarini mukammal o'zbek adabiy tilida JSON shaklida tayyorlang.",
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            lessonTitle: { type: Type.STRING },
-            gradeLevel: { type: Type.STRING },
-            subject: { type: Type.STRING },
-            objectives: {
-              type: Type.OBJECT,
-              properties: {
-                educational: { type: Type.STRING },
-                developmental: { type: Type.STRING },
-                upbringing: { type: Type.STRING },
-              },
-            },
-            competencies: {
-              type: Type.OBJECT,
-              properties: {
-                core: { type: Type.ARRAY, items: { type: Type.STRING } },
-                subjectSpecific: { type: Type.ARRAY, items: { type: Type.STRING } },
-              },
-            },
-            methodology: {
-              type: Type.OBJECT,
-              properties: {
-                lessonType: { type: Type.STRING },
-                methods: { type: Type.ARRAY, items: { type: Type.STRING } },
-                equipment: { type: Type.ARRAY, items: { type: Type.STRING } },
-              },
-            },
-            stages: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  stageNumber: { type: Type.INTEGER },
-                  title: { type: Type.STRING },
-                  allocatedTime: { type: Type.STRING },
-                  teacherActivity: { type: Type.STRING },
-                  studentActivity: { type: Type.STRING },
-                  method: { type: Type.STRING },
-                },
-              },
-            },
-            lessonContentBody: { type: Type.ARRAY, items: { type: Type.STRING } },
-            controlTests: {
-              type: Type.ARRAY,
-              items: {
-                type: Type.OBJECT,
-                properties: {
-                  questionNumber: { type: Type.INTEGER },
-                  question: { type: Type.STRING },
-                  options: {
-                    type: Type.OBJECT,
-                    properties: {
-                      A: { type: Type.STRING },
-                      B: { type: Type.STRING },
-                      C: { type: Type.STRING },
-                      D: { type: Type.STRING },
-                    },
-                  },
-                  correctAnswer: { type: Type.STRING },
-                },
-              },
-            },
-            homework: { type: Type.STRING },
-            references: { type: Type.ARRAY, items: { type: Type.STRING } },
-          },
-        },
-        thinkingLevel: ThinkingLevel.MEDIUM,
-        trace,
-      })) as Record<string, unknown>;
-
-      if (tgUser) {
-        void (async () => {
-          try {
-            const cleanTitle = (typeof data.lessonTitle === 'string' && data.lessonTitle.trim()) || lessonTitle;
-            const docxBuf = await buildDynamicWordDocx(cleanTitle, "O'qituvchi To'plami: Dars ishlanmasi va testlar");
-            const pptxBuf = await buildDynamicPresentationPptx(cleanTitle, "Dars Taqdimoti (Ko'rgazmali slaydlar)");
-            const safeDocName = `Dars_ishlanmasi_${cleanTitle.replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim().replace(/\s+/g, '_').slice(0, 45)}.docx`;
-            const safePptxName = `Dars_slaydi_${cleanTitle.replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim().replace(/\s+/g, '_').slice(0, 45)}.pptx`;
-
-            // Auto-save Word document & send to telegram
-            await saveAndMaybeSendUserFile({
-              user: tgUser,
-              rawFileName: safeDocName,
-              fileBuffer: docxBuf,
-              serviceId: 'teacher_lesson_pack',
-              serviceTitle: `O'qituvchi To'plami: ${cleanTitle}`,
-              caption: `📚 O'qituvchi To'plami: ${cleanTitle} (Dars konspekti va testlar)`,
-              sendToTelegram: true,
-              forceTelegram: true,
-            });
-
-            // Auto-save PPTX presentation & send to telegram
-            await saveAndMaybeSendUserFile({
-              user: tgUser,
-              rawFileName: safePptxName,
-              fileBuffer: pptxBuf,
-              serviceId: 'teacher_lesson_pack',
-              serviceTitle: `Dars Taqdimoti: ${cleanTitle}`,
-              caption: `✨ Dars Slaydi: ${cleanTitle}`,
-              sendToTelegram: true,
-              forceTelegram: true,
-            });
-          } catch (autoErr) {
-            console.warn('[Auto-send teacher pack failed]', autoErr);
-          }
-        })();
-      }
-
       sendAiJson({ serviceId: body.serviceId, data });
       return;
     }
@@ -3956,317 +3624,8 @@ VAZIFA: O'zbekiston maktab ta'limi Davlat Ta'lim Standartlariga (DTS) to'liq mos
 });
 
 // =========================================================================
-// TEACHER INTERACTIVE ONLINE MULTIPLAYER GAMES & BOT ASSISTANT
+// Telegram Bot, Auth, Notifications, History & Document Delivery Helpers
 // =========================================================================
-app.post('/api/game/rooms', async (req, res) => {
-  try {
-    const tgUser = getAuthenticatedTelegramUser(req);
-    const {
-      hostName,
-      title,
-      subject,
-      language = 'uz',
-      gameMode = 'quiz',
-      isTeamMode = true,
-      teamCount = 2,
-      customTeamNames,
-      questions,
-    } = req.body || {};
-
-    if (!Array.isArray(questions) || questions.length === 0) {
-      res.status(400).json({ error: "Kamida 1 ta savol bo'lishi kerak." });
-      return;
-    }
-
-    const { room, hostSecret } = createOnlineGameRoom({
-      hostId: tgUser?.telegramId || `web_${crypto.randomBytes(4).toString('hex')}`,
-      hostName: String(hostName || tgUser?.firstName || "O'qituvchi").slice(0, 40),
-      title: String(title || "Online Sinf O'yini").slice(0, 120),
-      subject: String(subject || "Umumiy fan").slice(0, 80),
-      language: language === 'en' ? 'en' : 'uz',
-      gameMode,
-      isTeamMode: Boolean(isTeamMode),
-      teamCount: Number(teamCount) || 2,
-      customTeamNames: Array.isArray(customTeamNames) ? customTeamNames : undefined,
-      questions,
-    });
-
-    const origin = getPreferredPublicOrigin(req);
-    const botUsername = await resolveTelegramBotUsername().catch(() => null);
-    const joinUrl = `${origin}/?game=${room.roomCode}`;
-    const botJoinUrl = botUsername
-      ? `https://t.me/${botUsername}?start=game_${room.roomCode}`
-      : joinUrl;
-
-    res.json({ ok: true, room, hostSecret, joinUrl, botJoinUrl });
-  } catch (err) {
-    console.error('create game room error', err);
-    res.status(500).json({ error: "Online o'yin xonasini yaratib bo'lmadi." });
-  }
-});
-
-app.get('/api/game/rooms/:code', (req, res) => {
-  const code = String(req.params.code || '').trim();
-  const room = getOnlineGameRoomPublic(code);
-  if (!room) {
-    res.status(404).json({ error: "Bunday kodli o'yin xonasi topilmadi." });
-    return;
-  }
-  res.json({ ok: true, room });
-});
-
-app.post('/api/game/rooms/:code/join', (req, res) => {
-  const code = String(req.params.code || '').trim();
-  const tgUser = getAuthenticatedTelegramUser(req);
-  const { playerName, teamId, existingPlayerId } = req.body || {};
-  const finalName = String(playerName || tgUser?.firstName || '').trim();
-
-  const joined = joinOnlineGameRoom({
-    roomCode: code,
-    playerName: finalName,
-    teamId: typeof teamId === 'string' ? teamId : null,
-    existingPlayerId: typeof existingPlayerId === 'string' ? existingPlayerId : undefined,
-  });
-
-  if (!joined.ok) {
-    res.status(404).json({ error: joined.error });
-    return;
-  }
-
-  res.json({ ok: true, room: joined.room, player: joined.player });
-});
-
-app.post('/api/game/rooms/:code/invite-bot', async (req, res) => {
-  try {
-    const code = String(req.params.code || '').trim();
-    const room = getOnlineGameRoomPublic(code);
-    if (!room) {
-      res.status(404).json({ error: "O'yin xonasi topilmadi." });
-      return;
-    }
-
-    const tgUser = getAuthenticatedTelegramUser(req);
-    const targetChatId = tgUser?.chatId || tgUser?.telegramId || req.body?.chatId;
-    if (!targetChatId) {
-      res.status(401).json({ error: "Telegram hisobi aniqlanmadi. Bot orqali kiring." });
-      return;
-    }
-
-    const origin = getPreferredPublicOrigin(req);
-    const botUsername = await resolveTelegramBotUsername().catch(() => null);
-    const webUrl = `${origin}/?game=${room.roomCode}`;
-    const botLink = botUsername ? `https://t.me/${botUsername}?start=game_${room.roomCode}` : webUrl;
-
-    const text =
-      `🎮 <b>ONLINE SINF O'YINIGA TAKLIFNOMA!</b>\n\n` +
-      `📚 <b>O'yin:</b> ${escapeTgHtml(room.title)}\n` +
-      `🔑 <b>Xona kodi (PIN):</b> <code>${room.roomCode}</code>\n` +
-      `👥 <b>Tartib:</b> ${room.isTeamMode ? `Jamoaviy (${room.teams.length} ta jamoa)` : 'Jamoasiz (Yakka)'}\n\n` +
-      `👇 <b>O'quvchilar qo'shilishi uchun havola (sinf guruhiga yuboring):</b>\n` +
-      `${escapeTgHtml(botLink)}\n\n` +
-      `Yoki botga <code>/join ${room.roomCode}</code> deb yozing!`;
-
-    const sent = await telegramApi('sendMessage', {
-      chat_id: String(targetChatId),
-      text,
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: [
-          [{ text: `🎮 O'yinga qo'shilish (${room.roomCode})`, web_app: { url: webUrl } }],
-          [{ text: `🔗 Web havola orqali kirish`, url: webUrl }],
-        ],
-      },
-    });
-
-    if (!sent.ok) {
-      res.status(400).json({ error: sent.description || "Botga yuborib bo'lmadi." });
-      return;
-    }
-
-    res.json({ ok: true, message: "Taklifnoma Telegram botingizga yuborildi! Uni sinf guruhingizga uzating." });
-  } catch (err) {
-    console.error('invite-bot error', err);
-    res.status(500).json({ error: "Botga taklifnoma yuborishda xatolik yuz berdi." });
-  }
-});
-
-app.post('/api/ai/generate-game', async (req, res) => {
-  try {
-    const {
-      subject = "Ingliz tili",
-      topic = "Daily Routines & Vocabulary",
-      gradeLevel = "5-sinf",
-      language = "uz",
-      gameMode = "quiz",
-      questionCount = 8,
-    } = req.body || {};
-
-    const cleanTopic = String(topic).slice(0, 200).trim() || "Dars mavzusi";
-    const cleanSubject = String(subject).slice(0, 100).trim() || "Fan";
-    const count = Math.min(20, Math.max(5, Number(questionCount) || 8));
-    const langLabel = language === 'en' ? "English" : "O'zbek tili (Lotin)";
-
-    const prompt = `
-Pedagogik maqsad: O'quvchilar o'z telefonlaridan ONLINE kirib real vaqtda bellashadigan "${gameMode}" o'yini uchun savollar to'plamini yarating.
-Fan: "${cleanSubject}"
-Mavzu: "${cleanTopic}"
-Sinf/kurs: "${gradeLevel}"
-Til: ${langLabel} (${language === 'en' ? 'ALL questions, options, category names MUST be in English' : 'Barcha savollar, variantlar va kategoriyalar o\'zbek tilida (lotin) bo\'lsin'})
-O'yin formati: "${gameMode}" (quiz: 4 variantli tezkor test, jeopardy: turli balli savollar, true_false: haqiqat yoki yolg'on tezkor sprint, treasure_bomb: savol + xazina sandiq o'yini, wheel: omadli g'ildirak + savollar)
-Savollar soni: ANIQ ${count} ta savol.
-
-TALABLAR:
-- Har bir savol uchun:
-  1. id: unique string ("gq_1", "gq_2", ...)
-  2. category: fanning bo'limi yoki toifasi (masalan "Grammatika", "Lug'at", "Mantiq", "Qoidalar")
-  3. question: o'quvchilar uchun aniq, qiziqarli savol
-  4. options: ${gameMode === 'true_false' ? `{ A: "${language === 'en' ? 'TRUE' : 'HAQIQAT'}", B: "${language === 'en' ? 'FALSE' : "YOLG'ON"}" }` : `{ A: "...", B: "...", C: "...", D: "..." }`}
-  5. correctAnswer: ${gameMode === 'true_false' ? '"A" | "B"' : '"A" | "B" | "C" | "D"'}
-  6. explanation: to'g'ri javob nega to'g'riligi haqida 1 qisqa izoh
-  7. points: 100, 150, 200, 300 yoki 400 ball
-  8. penaltyPoints: xato javob uchun minus ball (masalan: 30, 50, 75, 100)
-  9. timeLimitSeconds: ${gameMode === 'true_false' ? '15' : '20'} soniya atrofida
-
-Faqat ko'rsatilgan JSON sxemasi asosida toza javob bering.
-`;
-
-    const schema = {
-      type: Type.OBJECT,
-      properties: {
-        gameTitle: { type: Type.STRING },
-        language: { type: Type.STRING },
-        subject: { type: Type.STRING },
-        gradeLevel: { type: Type.STRING },
-        gameMode: { type: Type.STRING },
-        questions: {
-          type: Type.ARRAY,
-          items: {
-            type: Type.OBJECT,
-            properties: {
-              id: { type: Type.STRING },
-              category: { type: Type.STRING },
-              question: { type: Type.STRING },
-              options: {
-                type: Type.OBJECT,
-                properties: {
-                  A: { type: Type.STRING },
-                  B: { type: Type.STRING },
-                  C: { type: Type.STRING },
-                  D: { type: Type.STRING },
-                },
-                required: ['A', 'B'],
-              },
-              correctAnswer: { type: Type.STRING },
-              explanation: { type: Type.STRING },
-              points: { type: Type.INTEGER },
-              penaltyPoints: { type: Type.INTEGER },
-              timeLimitSeconds: { type: Type.INTEGER },
-            },
-            required: ['id', 'question', 'options', 'correctAnswer', 'points', 'penaltyPoints'],
-          },
-        },
-      },
-      required: ['gameTitle', 'questions'],
-    };
-
-    const data = await generateStructuredJson({
-      schemaName: 'teacher_classroom_game',
-      prompt,
-      systemInstruction: 'Siz professional pedagog va dars viktorinalari muallifisiz. Faqat JSON formatida javob bering.',
-      responseSchema: schema,
-      thinkingLevel: ThinkingLevel.LOW,
-    });
-
-    res.json({ ok: true, data });
-  } catch (err) {
-    console.error('generate-game error', err);
-    res.status(500).json({ error: "O'yin savollarini shakllantirishda xatolik yuz berdi." });
-  }
-});
-
-app.post('/api/game/send-results-to-bot', async (req, res) => {
-  try {
-    const tgUser = getAuthenticatedTelegramUser(req);
-    const {
-      gameTitle,
-      subject,
-      topic,
-      gameMode,
-      language,
-      teams,
-      players,
-      isTeamMode,
-      winnerTeam,
-      chatId: fallbackChatId,
-    } = req.body || {};
-
-    const targetChatId = tgUser?.chatId || tgUser?.telegramId || fallbackChatId;
-    if (!targetChatId) {
-      res.status(401).json({ error: "Telegram hisobi aniqlanmadi. Iltimos bot orqali kiring." });
-      return;
-    }
-
-    const langName = language === 'en' ? 'Ingliz tili' : "O'zbek tili";
-    let leaderboardText = '';
-
-    if (isTeamMode && Array.isArray(teams) && teams.length > 0) {
-      const sortedTeams = [...teams].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
-      sortedTeams.forEach((t, i) => {
-        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : '🔹';
-        const scoreNum = Number(t.score) || 0;
-        const scoreStr = scoreNum > 0 ? `+${scoreNum}` : `${scoreNum}`;
-        leaderboardText += `${medal} <b>${escapeTgHtml(t.name)}</b>: <b>${scoreStr} ball</b> (${t.correctAnswers || 0}✓ / ${t.wrongAnswers || 0}✗)\n`;
-      });
-    }
-
-    if (Array.isArray(players) && players.length > 0) {
-      const sortedPlayers = [...players].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0));
-      leaderboardText += isTeamMode ? `\n🌟 <b>TOP O'QUVCHILAR:</b>\n` : '';
-      sortedPlayers.slice(0, 10).forEach((p, i) => {
-        const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `${i + 1}.`;
-        const scoreNum = Number(p.score) || 0;
-        const scoreStr = scoreNum > 0 ? `+${scoreNum}` : `${scoreNum}`;
-        leaderboardText += `${medal} <b>${escapeTgHtml(p.name)}</b>: <b>${scoreStr} ball</b> (${p.correctAnswers || 0}✓ / ${p.wrongAnswers || 0}✗)\n`;
-      });
-    }
-
-    const modeLabels: Record<string, string> = {
-      quiz: "Tezkor Viktorina (Live Quiz)",
-      jeopardy: "Bilimdonlar Ringi (Jeopardy)",
-      true_false: "Haqiqat yoki Yolg'on Sprint",
-      treasure_bomb: "Xazina va Bomba Duellari",
-      wheel: "Omadli G'ildirak + Savol",
-    };
-
-    const modeStr = modeLabels[gameMode] || gameMode || "Online bellashuv";
-
-    const msg = `🎮 <b>ONLINE DARS O'YINI NATIJALARI</b>\n\n` +
-      `📚 <b>Fan / Mavzu:</b> ${escapeTgHtml(subject || 'Dars')} — ${escapeTgHtml(topic || gameTitle || 'Online o\'yin')}\n` +
-      `🌐 <b>Til:</b> ${langName}\n` +
-      `🎯 <b>Format:</b> ${modeStr}\n` +
-      (winnerTeam?.name ? `🏆 <b>G'OLIB:</b> 🌟 <b>${escapeTgHtml(winnerTeam.name)}</b> 🌟\n\n` : '\n') +
-      `📊 <b>REYTING JADVALI:</b>\n` +
-      (leaderboardText || 'Ishtirokchilar yo‘q\n') + `\n` +
-      `👏 Barcha o'quvchilarni faol ishtirok bilan tabriklaymiz!\n` +
-      `✨ <i>SlaydCanva Online Classroom Game</i>`;
-
-    const sent = await telegramApi('sendMessage', {
-      chat_id: String(targetChatId),
-      text: msg,
-      parse_mode: 'HTML',
-    });
-
-    if (!sent.ok) {
-      res.status(400).json({ error: sent.description || "Botga yuborib bo'lmadi." });
-      return;
-    }
-
-    res.json({ ok: true, message: "O'yin hisoboti Telegram botingizga muvaffaqiyatli yuborildi!" });
-  } catch (err) {
-    console.error('send-game-results error', err);
-    res.status(500).json({ error: "Natijalarni yuborishda xatolik yuz berdi." });
-  }
-});
 const DEFAULT_PUBLIC_ORIGIN = 'https://slaydcanva.vercel.app';
 const SESSION_COOKIE_NAME = 'slaydcanva_session';
 const ADMIN_COOKIE_NAME = 'slaydcanva_admin_session';
@@ -4809,10 +4168,6 @@ function calculateServerServicePrice(body: GenerateRequestBody, pricing: AppPric
     const count = Math.min(30, Math.max(5, Number(body.slideCount) || 7));
     if (count <= cfg.baseLimit) return cfg.basePrice;
     return cfg.basePrice + (count - cfg.baseLimit) * cfg.extraStepPrice;
-  }
-  if (body.serviceId === 'teacher_lesson_pack') {
-    const cfg = s.teacher_lesson_pack || { basePrice: 5000, baseLimit: 7, extraStepPrice: 500 };
-    return cfg.basePrice;
   }
   if (body.serviceId === 'ai_canvas_design') {
     const cfg = s.ai_canvas_design;
@@ -7112,10 +6467,10 @@ app.get('/api/admin/users/:id/detail', async (req, res) => {
     res.status(404).json({ error: "Foydalanuvchi ma'lumotlari topilmadi." });
     return;
   }
-  detail.files = await reconcileAndListUserFiles(tid, {
-    firstName: detail.user.firstName,
-    username: detail.user.username,
-  });
+  if (!detail.files || detail.files.length === 0) {
+    const kvFiles = (await kvGet<DbUserFileRecord[]>(`user_files:${tid}`)) || [];
+    detail.files = kvFiles;
+  }
   if (!detail.projects || detail.projects.length === 0) {
     const kvProj = await kvGet<{
       id: string;
@@ -7248,10 +6603,7 @@ app.get('/api/admin/files', async (req, res) => {
   const users = (await dbListUsersAdmin('', 180)) || [];
   const allKvLists = await Promise.all(
     users.map(async (u) => {
-      const items = await reconcileAndListUserFiles(u.telegramId, {
-        firstName: u.firstName,
-        username: u.username,
-      });
+      const items = (await kvGet<DbUserFileRecord[]>(`user_files:${u.telegramId}`)) || [];
       return items.map((item) => ({
         ...item,
         userFirstName: item.userFirstName || u.firstName,
@@ -8137,11 +7489,6 @@ app.post('/api/admin/channels', async (req, res) => {
   const existing = await getStoredMandatoryChannels();
   const prev = rawId ? existing.find((c) => c.id === rawId) : undefined;
   const nextId = prev?.id || `ch_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
-
-  const autoCheck = getTelegramBotToken()
-    ? await verifyBotInChannel(chatId)
-    : { ok: false, message: 'TELEGRAM_BOT_TOKEN kiritilmagan.' };
-
   const updatedRecord: StoredMandatoryChannel = {
     id: nextId,
     title,
@@ -8149,9 +7496,9 @@ app.post('/api/admin/channels', async (req, res) => {
     inviteUrl,
     enabled,
     priority,
-    lastCheckStatus: autoCheck.ok ? 'ok' : 'error',
-    lastCheckMessage: autoCheck.message,
-    lastCheckedAt: Date.now(),
+    lastCheckStatus: prev?.lastCheckStatus || 'untested',
+    lastCheckMessage: prev?.lastCheckMessage,
+    lastCheckedAt: prev?.lastCheckedAt,
     createdAt: prev?.createdAt || Date.now(),
   };
 
@@ -8165,15 +7512,10 @@ app.post('/api/admin/channels', async (req, res) => {
     actorId: ctx.user.telegramId,
     action: 'admin_mandatory_channel_saved',
     targetId: nextId,
-    details: `${title} (${chatId}) · ${enabled ? 'Faol' : "O'chiq"} · Bot: ${autoCheck.ok ? 'Admin OK' : autoCheck.message}`,
+    details: `${title} (${chatId}) · ${enabled ? 'Faol' : "O'chiq"}`,
   });
 
-  res.json({
-    ok: true,
-    channels: nextList,
-    checkOk: autoCheck.ok,
-    checkMessage: autoCheck.message,
-  });
+  res.json({ ok: true, channels: nextList });
 });
 
 app.post('/api/admin/channels/:id/test', async (req, res) => {
@@ -8191,9 +7533,34 @@ app.post('/api/admin/channels/:id/test', async (req, res) => {
     return;
   }
 
-  const verified = await verifyBotInChannel(target.chatId);
-  const checkOk = verified.ok;
-  const checkMessage = verified.message;
+  let checkOk = false;
+  let checkMessage = '';
+  try {
+    const [chatRes, meRes] = await Promise.all([
+      telegramApi('getChat', { chat_id: target.chatId }),
+      telegramApi('getMe', {}),
+    ]);
+    if (!chatRes.ok || !chatRes.result) {
+      checkMessage = chatRes.description || "Kanal topilmadi yoki bot qo'shilmagan.";
+    } else if (!meRes.ok || !meRes.result || typeof meRes.result !== 'object') {
+      checkMessage = meRes.description || "Bot ma'lumotini olib bo'lmadi.";
+    } else {
+      const botId = Number((meRes.result as { id?: number }).id);
+      const memberRes = await telegramApi('getChatMember', {
+        chat_id: target.chatId,
+        user_id: botId,
+      });
+      const memberStatus = (memberRes.result as { status?: string } | undefined)?.status;
+      if (memberRes.ok && (memberStatus === 'administrator' || memberStatus === 'creator')) {
+        checkOk = true;
+        checkMessage = 'Bot kanalda admin — obuna tekshiruvi ishlaydi.';
+      } else {
+        checkMessage = "Bot kanalga admin qilinmagan! Botni kanalga Admin qilib qo'shing.";
+      }
+    }
+  } catch (err) {
+    checkMessage = err instanceof Error ? err.message : 'Tekshiruvda xatolik.';
+  }
 
   const nextList = await saveStoredMandatoryChannels(
     existing.map((c) =>
@@ -8583,6 +7950,251 @@ app.post('/api/support/messages', async (req, res) => {
   res.json({ ok: true, ticket, message: savedMsg });
 });
 
+function isPrivateOrReservedIp(ip: string): boolean {
+  const clean = ip.replace(/^::ffff:/i, '').trim().toLowerCase();
+  if (net.isIPv4(clean)) {
+    const parts = clean.split('.').map((p) => Number(p));
+    if (parts.length !== 4 || parts.some((n) => Number.isNaN(n))) return true;
+    const [a, b] = parts;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a >= 224) return true;
+    return false;
+  }
+  if (net.isIPv6(clean)) {
+    if (clean === '::' || clean === '::1') return true;
+    if (clean.startsWith('fc') || clean.startsWith('fd') || clean.startsWith('fe80')) return true;
+    return false;
+  }
+  return true;
+}
+
+async function fetchSafePublicImageBuffer(
+  rawUrl: string,
+  maxBytes = 5_000_000
+): Promise<{ buffer: Buffer; mimeType: string } | null> {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.trim().toLowerCase();
+    if (
+      !host ||
+      host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return null;
+    }
+    if (net.isIP(host)) {
+      if (isPrivateOrReservedIp(host)) return null;
+    } else {
+      const resolved = await dns.lookup(host, { all: true }).catch(() => []);
+      if (!resolved.length || resolved.some((entry) => isPrivateOrReservedIp(entry.address))) {
+        return null;
+      }
+    }
+
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6500);
+    try {
+      const response = await fetch(parsed.toString(), {
+        method: 'GET',
+        redirect: 'error',
+        signal: ctrl.signal,
+        headers: {
+          'User-Agent': WIKIMEDIA_USER_AGENT,
+          Accept: 'image/png,image/jpeg,image/webp,image/*,*/*;q=0.8',
+        },
+      });
+      if (!response.ok) return null;
+      const contentType = String(response.headers.get('content-type') || '')
+        .split(';')[0]
+        .trim()
+        .toLowerCase();
+      if (!contentType.startsWith('image/')) return null;
+      const declaredLen = Number(response.headers.get('content-length') || '0');
+      if (declaredLen > maxBytes) return null;
+      const arrayBuf = await response.arrayBuffer();
+      if (arrayBuf.byteLength === 0 || arrayBuf.byteLength > maxBytes) return null;
+      return {
+        buffer: Buffer.from(arrayBuf),
+        mimeType: contentType,
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
+
+async function resolveServerImageDataUri(
+  src: unknown,
+  cache: Map<string, string>
+): Promise<string | null> {
+  if (typeof src !== 'string') return null;
+  const trimmed = src.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith('data:image/') && !trimmed.startsWith('data:image/svg+xml')) {
+    return trimmed;
+  }
+  if (!trimmed.startsWith('https://')) {
+    return null;
+  }
+  if (cache.has(trimmed)) {
+    const cached = cache.get(trimmed)!;
+    return cached || null;
+  }
+  const fetched = await fetchSafePublicImageBuffer(trimmed);
+  if (!fetched || fetched.mimeType === 'image/svg+xml') {
+    cache.set(trimmed, '');
+    return null;
+  }
+  const dataUri = `data:${fetched.mimeType};base64,${fetched.buffer.toString('base64')}`;
+  cache.set(trimmed, dataUri);
+  return dataUri;
+}
+
+function cleanHexServer(color: unknown, fallback = '0F172A'): string {
+  if (typeof color !== 'string' || !color || color === 'transparent') return fallback;
+  const cleaned = color.replace('#', '').trim().toUpperCase().slice(0, 6);
+  return /^[0-9A-F]{6}$/.test(cleaned) ? cleaned : fallback;
+}
+
+function mapExportFontServer(cssFont: unknown): string {
+  const val = typeof cssFont === 'string' ? cssFont.toLowerCase() : '';
+  if (val.includes('times')) return 'Times New Roman';
+  if (val.includes('jakarta')) return 'Calibri';
+  if (val.includes('georgia')) return 'Georgia';
+  if (val.includes('mono') || val.includes('jetbrains')) return 'Courier New';
+  return 'Arial';
+}
+
+async function buildPptxBufferFromPages(
+  pages: unknown[],
+  title: string
+): Promise<Buffer> {
+  const pptx = new PptxGenJS();
+  pptx.layout = 'LAYOUT_16x9';
+  pptx.title = title || 'SlaydCanva Taqdimot';
+
+  const scaleX = 10 / 960;
+  const scaleY = 5.625 / 540;
+  const imageCache = new Map<string, string>();
+  const safePages = pages.slice(0, 40);
+
+  for (const rawPage of safePages) {
+    if (!rawPage || typeof rawPage !== 'object') continue;
+    const page = rawPage as Record<string, unknown>;
+    const slide = pptx.addSlide();
+
+    const bgImageUri = await resolveServerImageDataUri(page.backgroundImage, imageCache);
+    if (bgImageUri) {
+      slide.background = { data: bgImageUri };
+    } else {
+      slide.background = { color: cleanHexServer(page.background, 'FFFFFF') };
+    }
+
+    const elements = Array.isArray(page.elements) ? page.elements : [];
+    for (const rawEl of elements) {
+      if (!rawEl || typeof rawEl !== 'object') continue;
+      const el = rawEl as Record<string, unknown>;
+      const rawX = Number(el.x) || 0;
+      const rawY = Number(el.y) || 0;
+      const rawW = Number(el.width) || 40;
+      const rawH = Number(el.height) || 24;
+      const x = Number((rawX * scaleX).toFixed(3));
+      const y = Number((rawY * scaleY).toFixed(3));
+      const w = Math.max(0.05, Number((rawW * scaleX).toFixed(3)));
+      const h = Math.max(0.03, Number((rawH * scaleY).toFixed(3)));
+
+      if (el.type === 'text') {
+        const fontPt = Math.max(7, Math.round((Number(el.fontSize) || 18) * 0.75));
+        const alignRaw = el.textAlign;
+        const align: 'left' | 'center' | 'right' =
+          alignRaw === 'center' || alignRaw === 'right' ? alignRaw : 'left';
+        slide.addText(typeof el.text === 'string' ? el.text : '', {
+          x,
+          y,
+          w,
+          h,
+          fontFace: mapExportFontServer(el.fontFamily),
+          fontSize: fontPt,
+          bold: el.fontWeight === 'bold',
+          italic: el.fontStyle === 'italic',
+          underline: el.textDecoration === 'underline' ? { style: 'sng' } : undefined,
+          align,
+          valign: 'top',
+          color: cleanHexServer(el.color, '0F172A'),
+          margin: typeof el.padding === 'number' ? el.padding * 0.01 : 0.04,
+          wrap: true,
+        });
+      } else if (el.type === 'rect') {
+        const radius = Number(el.borderRadius) || 0;
+        const hasRadius = radius > 0;
+        const shapeType = hasRadius ? pptx.ShapeType.roundRect : pptx.ShapeType.rect;
+        const strokeColor = typeof el.stroke === 'string' ? el.stroke : '';
+        const strokeWidth = Number(el.strokeWidth) || 0;
+        const hasStroke = Boolean(strokeColor && strokeColor !== 'transparent' && strokeWidth > 0);
+        const fillColor = typeof el.fill === 'string' ? el.fill : '';
+        slide.addShape(shapeType, {
+          x,
+          y,
+          w,
+          h,
+          fill:
+            fillColor && fillColor !== 'transparent'
+              ? { color: cleanHexServer(fillColor, 'E2E8F0') }
+              : undefined,
+          line: hasStroke
+            ? { color: cleanHexServer(strokeColor, 'CBD5E1'), pt: Math.max(0.5, strokeWidth || 1) }
+            : { color: cleanHexServer(fillColor, 'E2E8F0'), width: 0 },
+          rectRadius: hasRadius ? Math.min(0.4, radius / 40) : undefined,
+        });
+      } else if (el.type === 'circle') {
+        const strokeColor = typeof el.stroke === 'string' ? el.stroke : '';
+        const strokeWidth = Number(el.strokeWidth) || 0;
+        const hasStroke = Boolean(strokeColor && strokeColor !== 'transparent' && strokeWidth > 0);
+        const fillColor = typeof el.fill === 'string' ? el.fill : '';
+        slide.addShape(pptx.ShapeType.ellipse, {
+          x,
+          y,
+          w,
+          h,
+          fill:
+            fillColor && fillColor !== 'transparent'
+              ? { color: cleanHexServer(fillColor, 'DBEAFE') }
+              : undefined,
+          line: hasStroke
+            ? { color: cleanHexServer(strokeColor, '2563EB'), pt: Math.max(0.5, strokeWidth || 1) }
+            : { color: cleanHexServer(fillColor, 'DBEAFE'), width: 0 },
+        });
+      } else if (el.type === 'image' && el.src) {
+        const imgUri = await resolveServerImageDataUri(el.src, imageCache);
+        if (imgUri) {
+          slide.addImage({
+            data: imgUri,
+            x,
+            y,
+            w,
+            h,
+          });
+        }
+      }
+    }
+  }
+
+  const output = await pptx.write({ outputType: 'nodebuffer' });
+  if (Buffer.isBuffer(output)) return output;
+  if (output instanceof Uint8Array) return Buffer.from(output);
+  if (output instanceof ArrayBuffer) return Buffer.from(new Uint8Array(output));
+  return Buffer.from(String(output), 'binary');
+}
+
 function getSafeFileCachePath(fileId: string): string | null {
   if (!/^[a-zA-Z0-9_-]{4,80}$/.test(fileId)) return null;
   const target = path.resolve(FILES_CACHE_DIR, `${fileId}.bin`);
@@ -8614,465 +8226,6 @@ function sendBinaryFileResponse(
   res.send(buffer);
 }
 
-async function buildDynamicPresentationPptx(topic: string, serviceTitle?: string): Promise<Buffer> {
-  const pptx = new PptxGenJS();
-  pptx.layout = 'LAYOUT_16x9';
-
-  const cleanTopic = (topic || '').trim() || "Taqdimot mavzusi";
-  const titleText = cleanTopic.length > 70 ? cleanTopic.slice(0, 70) + '...' : cleanTopic;
-  const sTitle = serviceTitle || "AKADEMIK TAQDIMOT";
-
-  // 1. Titul
-  const slide1 = pptx.addSlide();
-  slide1.background = { color: '0F172A' };
-  slide1.addText(sTitle.toUpperCase(), {
-    x: 0.8, y: 1.6, w: 11.5, h: 0.5,
-    fontSize: 15, bold: true, color: '38BDF8', fontFace: 'Calibri',
-  });
-  slide1.addText(titleText, {
-    x: 0.8, y: 2.3, w: 11.5, h: 2.0,
-    fontSize: 30, bold: true, color: 'FFFFFF', fontFace: 'Calibri',
-  });
-  slide1.addText("O'zbekiston Respublikasi Davlat Ta'lim Standartlari asosida tayyorlandi\nMuallif: Talaba / O'qituvchi · Toshkent - 2026", {
-    x: 0.8, y: 4.6, w: 11.5, h: 0.9,
-    fontSize: 13, color: '94A3B8', fontFace: 'Calibri',
-  });
-
-  // 2. Reja
-  const slide2 = pptx.addSlide();
-  slide2.background = { color: 'F8FAFC' };
-  slide2.addText("REJA VA ASOSIY BO'LIMLAR", {
-    x: 0.8, y: 0.6, w: 11.5, h: 0.6,
-    fontSize: 22, bold: true, color: '0F172A',
-  });
-  const plans = [
-    `1. ${cleanTopic}ning nazariy asoslari va dolzarbligi`,
-    `2. Asosiy tushunchalar, qoidalar va metodik yondashuvlar`,
-    `3. Zamonaviy pedagogik va amaliy texnologiyalarni qo'llash`,
-    `4. Qiyosiy tahlil va samaradorlik ko'rsatkichlari`,
-    `5. Xulosa, takliflar va foydalanilgan adabiyotlar`,
-  ];
-  plans.forEach((p, idx) => {
-    slide2.addShape(pptx.ShapeType.rect, {
-      x: 0.8, y: 1.4 + idx * 0.95, w: 11.5, h: 0.8,
-      fill: { color: 'FFFFFF' }, line: { color: 'E2E8F0', width: 1 },
-    });
-    slide2.addText(p, {
-      x: 1.1, y: 1.5 + idx * 0.95, w: 11.0, h: 0.6,
-      fontSize: 15, bold: true, color: '1E293B',
-    });
-  });
-
-  // 3. Dolzarblik
-  const slide3 = pptx.addSlide();
-  slide3.background = { color: 'FFFFFF' };
-  slide3.addText("1-BO'LIM: MAVZUNING DOLZARBLIGI VA MAQSADI", {
-    x: 0.8, y: 0.6, w: 11.5, h: 0.6,
-    fontSize: 20, bold: true, color: '0284C7',
-  });
-  slide3.addText(`Bugungi kunda "${cleanTopic}" masalasi ta'lim va amaliyotda alohida o'rin tutadi. Yangi pedagogik texnologiyalar, multimedia vositalari va tizimli yondashuv ushbu mavzuni chuqur o'zlashtirishda yuqori samaradorlikni ta'minlaydi.`, {
-    x: 0.8, y: 1.4, w: 11.5, h: 1.4,
-    fontSize: 15, color: '334155', lineSpacing: 22,
-  });
-  const cards = [
-    { title: "Nazariy poydevor", desc: "Davlat ta'lim standartlari (DTS) va sohaviy ilmiy adabiyotlar tahlili." },
-    { title: "Interaktiv metodlar", desc: "Klaster, aqliy hujum va amaliy topshiriqlar integratsiyasi." },
-    { title: "Amaliy natija", desc: "O'quvchilarda mustaqil fikrlash va fanga oid kompetensiyalarni rivojlantirish." },
-  ];
-  cards.forEach((c, idx) => {
-    slide3.addShape(pptx.ShapeType.rect, {
-      x: 0.8 + idx * 4.0, y: 3.0, w: 3.7, h: 2.8,
-      fill: { color: 'F0F9FF' }, line: { color: 'BAE6FD', width: 1 },
-    });
-    slide3.addText(c.title, {
-      x: 1.0 + idx * 4.0, y: 3.2, w: 3.3, h: 0.5,
-      fontSize: 15, bold: true, color: '0369A1',
-    });
-    slide3.addText(c.desc, {
-      x: 1.0 + idx * 4.0, y: 3.8, w: 3.3, h: 1.8,
-      fontSize: 13, color: '475569', lineSpacing: 18,
-    });
-  });
-
-  // 4. Asosiy mazmun
-  const slide4 = pptx.addSlide();
-  slide4.background = { color: 'F8FAFC' };
-  slide4.addText("2-BO'LIM: AMALIYOT VA BOSQICHLAR", {
-    x: 0.8, y: 0.6, w: 11.5, h: 0.6,
-    fontSize: 20, bold: true, color: '0F172A',
-  });
-  const stages = [
-    { num: "01", title: "Tayyorgarlik", text: "Maqsad va vazifalarni belgilash, ko'rgazmali materiallarni hozirlash" },
-    { num: "02", title: "Bayon etish", text: "Asosiy qoidalar, slaydlar va jonli misollar bilan tushuntirish" },
-    { num: "03", title: "Mustahkamlash", text: "Guruhlarda ishlash, amaliy mashqlar va kartochka topshiriqlari" },
-    { num: "04", title: "Baholash", text: "Formatik nazorat, xulosa chiqarish va uyga topshiriq berish" },
-  ];
-  stages.forEach((s, idx) => {
-    slide4.addShape(pptx.ShapeType.rect, {
-      x: 0.8 + idx * 3.0, y: 1.6, w: 2.8, h: 4.4,
-      fill: { color: 'FFFFFF' }, line: { color: 'CBD5E1', width: 1 },
-    });
-    slide4.addText(s.num, {
-      x: 1.0 + idx * 3.0, y: 1.8, w: 2.4, h: 0.6,
-      fontSize: 24, bold: true, color: '2563EB',
-    });
-    slide4.addText(s.title, {
-      x: 1.0 + idx * 3.0, y: 2.5, w: 2.4, h: 0.5,
-      fontSize: 14, bold: true, color: '1E293B',
-    });
-    slide4.addText(s.text, {
-      x: 1.0 + idx * 3.0, y: 3.1, w: 2.4, h: 2.6,
-      fontSize: 12.5, color: '64748B', lineSpacing: 17,
-    });
-  });
-
-  // 5. Qiyosiy jadval
-  const slide5 = pptx.addSlide();
-  slide5.background = { color: 'FFFFFF' };
-  slide5.addText("3-BO'LIM: QIYOSIY TAHLIL VA SAMARADORLIK", {
-    x: 0.8, y: 0.6, w: 11.5, h: 0.6,
-    fontSize: 20, bold: true, color: '0F172A',
-  });
-  const tableData: any[] = [
-    [
-      { text: "Mezon", options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', fontSize: 13 } },
-      { text: "An'anaviy yondashuv", options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', fontSize: 13 } },
-      { text: "Zamonaviy innovatsion usul", options: { bold: true, fill: { color: '0F172A' }, color: 'FFFFFF', fontSize: 13 } },
-    ],
-    [
-      { text: "O'quvchi ishtiroki", options: { bold: true, color: '1E293B', fill: { color: 'F8FAFC' } } },
-      { text: "Passiv eshitish, quruq yodlash", options: { color: '475569', fill: { color: 'F8FAFC' } } },
-      { text: "Interaktiv amaliyot va mustaqil tahlil (85%+)", options: { color: '047857', bold: true, fill: { color: 'ECFDF5' } } },
-    ],
-    [
-      { text: "Ko'rgazmali vositalar", options: { bold: true, color: '1E293B', fill: { color: 'FFFFFF' } } },
-      { text: "Faqat kitob va doska", options: { color: '475569', fill: { color: 'FFFFFF' } } },
-      { text: "Multimedia slaydlar, test kartalari, video", options: { color: '047857', bold: true, fill: { color: 'ECFDF5' } } },
-    ],
-    [
-      { text: "Baholash usuli", options: { bold: true, color: '1E293B', fill: { color: 'F8FAFC' } } },
-      { text: "Faqat yakuniy baho", options: { color: '475569', fill: { color: 'F8FAFC' } } },
-      { text: "Formatik baholash va rag'batlantirish", options: { color: '047857', bold: true, fill: { color: 'ECFDF5' } } },
-    ],
-  ];
-  slide5.addTable(tableData as any, {
-    x: 0.8, y: 1.5, w: 11.5,
-    colW: [3.2, 4.15, 4.15],
-    border: { pt: 1, color: 'CBD5E1' },
-  });
-
-  // 6. Xulosa
-  const slide6 = pptx.addSlide();
-  slide6.background = { color: 'F8FAFC' };
-  slide6.addText("XULOSA VA AMALIY TAVSIYALAR", {
-    x: 0.8, y: 0.6, w: 11.5, h: 0.6,
-    fontSize: 20, bold: true, color: '0F172A',
-  });
-  slide6.addShape(pptx.ShapeType.rect, {
-    x: 0.8, y: 1.4, w: 11.5, h: 4.6,
-    fill: { color: 'FFFFFF' }, line: { color: 'E2E8F0', width: 1 },
-  });
-  const conclusions = [
-    `• "${cleanTopic}" mavzusi bo'yicha tizimli yondashuv o'quvchilar bilimini mustahkamlashda muhim ahamiyatga ega;`,
-    `• Dars jarayonida ko'rgazmali slaydlar va texnologik xaritalardan unumli foydalanish tavsiya etiladi;`,
-    `• Nazariy bilimlarni doimiy ravishda amaliy mashg'ulotlar va testlar bilan boyitib borish lozim;`,
-    `• Axborot-kommunikatsiya texnologiyalari (AKT) vositalarini joriy etish ta'lim sifatini kamida 30-40% ga yuksaltiradi.`,
-  ];
-  slide6.addText(conclusions.join('\n\n'), {
-    x: 1.2, y: 1.7, w: 10.7, h: 4.0,
-    fontSize: 15, color: '334155', lineSpacing: 24,
-  });
-
-  // 7. Manbalar
-  const slide7 = pptx.addSlide();
-  slide7.background = { color: '0F172A' };
-  slide7.addText("FOYDALANILGAN ADABIYOTLAR VA MANBALAR", {
-    x: 0.8, y: 0.8, w: 11.5, h: 0.6,
-    fontSize: 20, bold: true, color: '38BDF8',
-  });
-  const refs = [
-    "1. O'zbekiston Respublikasining 'Ta'lim to'g'risida'gi Qonuni. Toshkent, 2020.",
-    "2. Davlat Ta'lim Standartlari va namunaviy o'quv dasturlari to'plami. Toshkent, 2023.",
-    "3. Zamonaviy pedagogik texnologiyalar va interaktiv metodlar. O'quv qo'llanma. Toshkent, 2024.",
-    "4. Ilg'or xorijiy ta'lim metodikalari va dars tahlili. Metodik qo'llanma.",
-    "5. ZiyoNET axborot-ta'lim portali materiallari (https://ziyonet.uz).",
-  ];
-  slide7.addText(refs.join('\n\n'), {
-    x: 0.8, y: 1.8, w: 11.5, h: 4.0,
-    fontSize: 14, color: 'CBD5E1', lineSpacing: 22,
-  });
-
-  const nodeBuffer = await (pptx as any).write({ outputType: 'nodebuffer' });
-  return Buffer.isBuffer(nodeBuffer) ? nodeBuffer : Buffer.from(nodeBuffer);
-}
-
-async function buildDynamicWordDocx(topic: string, serviceTitle?: string): Promise<Buffer> {
-  const cleanTopic = (topic || '').trim() || "Mavzu";
-  const sTitle = serviceTitle || "Mustaqil ish";
-  const isTeacher = sTitle.toLowerCase().includes("o'qituvchi") || sTitle.toLowerCase().includes("konspekt") || sTitle.toLowerCase().includes("dars");
-
-  const doc = new Document({
-    sections: [
-      {
-        properties: {},
-        children: [
-          new Paragraph({
-            text: isTeacher
-              ? "O'ZBEKISTON RESPUBLIKASI MAKTABGACHA VA MAKTAB TA'LIMI VAZIRLIGI"
-              : "O'ZBEKISTON RESPUBLIKASI OLIY TA'LIM, FAN VA INNOVATSIYALAR VAZIRLIGI",
-            heading: HeadingLevel.HEADING_2,
-            alignment: AlignmentType.CENTER,
-          }),
-          new Paragraph({ text: "", spacing: { after: 300 } }),
-          new Paragraph({
-            text: isTeacher ? "45 DAQIQALIK BIR SOATLIK DARS ISHLANMASI" : sTitle.toUpperCase(),
-            heading: HeadingLevel.HEADING_1,
-            alignment: AlignmentType.CENTER,
-          }),
-          new Paragraph({ text: "", spacing: { after: 200 } }),
-          new Paragraph({
-            text: `MAVZU: "${cleanTopic.toUpperCase()}"`,
-            heading: HeadingLevel.HEADING_2,
-            alignment: AlignmentType.CENTER,
-          }),
-          new Paragraph({ text: "", spacing: { after: 600 } }),
-          new Paragraph({
-            children: [
-              new TextRun({ text: isTeacher ? "Tuzuvchi o'qituvchi: " : "Bajardi: ", bold: true }),
-              new TextRun("Mutaxassis / O'qituvchi"),
-            ],
-            alignment: AlignmentType.RIGHT,
-          }),
-          new Paragraph({
-            children: [
-              new TextRun({ text: isTeacher ? "Metod birlashma rahbari: " : "Tekshiruvchi: ", bold: true }),
-              new TextRun("Katta o'qituvchi / Ilmiy rahbar"),
-            ],
-            alignment: AlignmentType.RIGHT,
-          }),
-          new Paragraph({ text: "", spacing: { after: 800 } }),
-          new Paragraph({
-            text: "Toshkent - 2026",
-            alignment: AlignmentType.CENTER,
-          }),
-          new Paragraph({ text: "", pageBreakBefore: true }),
-          new Paragraph({
-            text: "REJA:",
-            heading: HeadingLevel.HEADING_2,
-            alignment: AlignmentType.CENTER,
-            spacing: { after: 200 },
-          }),
-          new Paragraph({ text: "Kirish (Mavzuning dolzarbligi va maqsadlari)", spacing: { after: 100 } }),
-          new Paragraph({ text: `1-Bob. ${cleanTopic}ning nazariy va uslubiy asoslari`, spacing: { after: 100 } }),
-          new Paragraph({ text: `2-Bob. Zamonaviy pedagogik texnologiyalar va amaliy tadbiq`, spacing: { after: 100 } }),
-          new Paragraph({ text: "Xulosa va amaliy tavsiyalar", spacing: { after: 100 } }),
-          new Paragraph({ text: "Foydalanilgan adabiyotlar ro'yxati", spacing: { after: 200 } }),
-          new Paragraph({ text: "", pageBreakBefore: true }),
-          new Paragraph({
-            text: "KIRISH",
-            heading: HeadingLevel.HEADING_2,
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 200, after: 150 },
-          }),
-          new Paragraph({
-            text: `Mavzuning dolzarbligi: Bugungi kunda ta'lim sifatini oshirish, o'quvchi va mutaxassislarda zamonaviy kompetensiyalarni shakllantirish davlat ta'lim siyosatining ustuvor yo'nalishlaridan biridir. Shu sababli "${cleanTopic}" mavzusini chuqur ilmiy-nazariy va amaliy jihatdan o'rganish alohida dolzarblik kasb etadi.`,
-            spacing: { after: 180 },
-          }),
-          new Paragraph({
-            text: `Ishning asosiy maqsadi — "${cleanTopic}" bo'yicha mustaqil tahlil yuritish, ilg'or texnologiyalar va ko'rgazmali metodlarni tatbiq etish orqali o'zlashtirish samaradorligini oshirishdan iborat.`,
-            spacing: { after: 180 },
-          }),
-          new Paragraph({
-            text: `1-BOB. NAZARIY VA USLUBIY ASOSLAR`,
-            heading: HeadingLevel.HEADING_2,
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 250, after: 150 },
-          }),
-          new Paragraph({
-            text: `Ushbu bob doirasida mavzuga oid me'yoriy-huquqiy hujjatlar, Davlat Ta'lim Standartlari va namunaviy dasturlar qiyosiy tahlil qilinadi. Tajribalar shuni ko'rsatadiki, tizimli va ko'rgazmali yondashuv o'quvchilarda mavzuni to'liq tushunish va amalda mustaqil qo'llash imkonini yaratadi.`,
-            spacing: { after: 180 },
-          }),
-          new Paragraph({
-            text: `2-BOB. AMALIY TADBIQ VA SAMARADORLIK METODLARI`,
-            heading: HeadingLevel.HEADING_2,
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 250, after: 150 },
-          }),
-          new Paragraph({
-            text: `Amaliy mashg'ulotlarda keys-stadi, interaktiv slayd taqdimotlari, klaster va guruhlarda ishlash usullaridan foydalanish tavsiya etiladi. O'quvchilarga tarqatiladigan topshiriq kartochkalari va formativ testlar ularning faolligini oshiradi.`,
-            spacing: { after: 180 },
-          }),
-          new Paragraph({
-            text: "XULOSA",
-            heading: HeadingLevel.HEADING_2,
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 250, after: 150 },
-          }),
-          new Paragraph({
-            text: `Xulosa qilib aytganda, "${cleanTopic}" yo'nalishida olib borilgan ushbu ish zamonaviy ta'lim metodikalari hamda axborot texnologiyalarini uyg'unlashtirish orqali yuqori sifat va natijadorlikka erishish mumkinligini ko'rsatadi.`,
-            spacing: { after: 180 },
-          }),
-          new Paragraph({
-            text: "FOYDALANILGAN ADABIYOTLAR",
-            heading: HeadingLevel.HEADING_2,
-            alignment: AlignmentType.CENTER,
-            spacing: { before: 250, after: 150 },
-          }),
-          new Paragraph({ text: "1. O'zbekiston Respublikasining 'Ta'lim to'g'risida'gi Qonuni.", spacing: { after: 80 } }),
-          new Paragraph({ text: "2. Davlat Ta'lim Standartlari va namunaviy o'quv dasturlari to'plami. Toshkent, 2023.", spacing: { after: 80 } }),
-          new Paragraph({ text: "3. Pedagogik texnologiyalar va pedagogik mahorat. O'quv qo'llanma, 2024.", spacing: { after: 80 } }),
-          new Paragraph({ text: "4. ZiyoNET axborot-ta'lim portali materiallari (https://ziyonet.uz).", spacing: { after: 80 } }),
-        ],
-      },
-    ],
-  });
-  return await Packer.toBuffer(doc);
-}
-
-async function buildDynamicPdf(topic: string, serviceTitle?: string): Promise<Buffer> {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  const cleanTopic = (topic || '').trim() || "Akademik Mavzu";
-  doc.setFontSize(16);
-  doc.text(serviceTitle || "SLAYDCANVA HUJJATI", 20, 25);
-  doc.setFontSize(19);
-  doc.text(cleanTopic.length > 50 ? cleanTopic.slice(0, 50) + '...' : cleanTopic, 20, 38);
-  doc.setFontSize(12);
-  doc.text("O'zbekiston Respublikasi ta'lim standartlari asosida tayyorlandi.", 20, 52);
-  doc.text("Ushbu hujjat SlaydCanva AI platformasida shakllantirildi.", 20, 62);
-  const arrBuffer = doc.output('arraybuffer');
-  return Buffer.from(arrBuffer);
-}
-
-async function reconcileAndListUserFiles(
-  telegramId: string,
-  userProfile?: { firstName?: string; username?: string }
-): Promise<DbUserFileRecord[]> {
-  const dbFiles = await dbListUserFiles(telegramId, 60);
-  const kvFiles = (await kvGet<DbUserFileRecord[]>(`user_files:${telegramId}`)) || [];
-  const existingFiles = dbFiles && dbFiles.length > 0 ? dbFiles : kvFiles;
-  const existingIds = new Set(existingFiles.map((f) => f.id));
-  const existingNames = new Set(existingFiles.map((f) => f.fileName.toLowerCase().trim()));
-
-  const account = await getTgUserAccount({
-    telegramId,
-    chatId: telegramId,
-    firstName: userProfile?.firstName || 'Foydalanuvchi',
-    username: userProfile?.username,
-  });
-  const transactions = account?.transactions || [];
-  const newlyReconciled: DbUserFileRecord[] = [];
-
-  for (const tx of transactions) {
-    if (!tx.title) continue;
-    const titleStr = tx.title.trim();
-    const isAiTx =
-      tx.method === 'AI Xizmat' ||
-      titleStr.includes('academic_wave_pptx') ||
-      titleStr.includes('white_card_pptx') ||
-      titleStr.includes('teacher_lesson_pack') ||
-      titleStr.includes('independent_work') ||
-      titleStr.includes('course_work') ||
-      titleStr.includes('essay_article') ||
-      titleStr.startsWith('Slayd') ||
-      titleStr.startsWith('Mustaqil ish') ||
-      titleStr.startsWith('Kurs ishi') ||
-      titleStr.startsWith('Esse') ||
-      titleStr.startsWith("O'qituvchi");
-
-    if (!isAiTx) continue;
-
-    let topic = titleStr;
-    let serviceId = 'academic_wave_pptx';
-    let serviceTitle = "Slayd · Akademik to'lqin";
-    let format: 'pptx' | 'docx' | 'pdf' = 'pptx';
-
-    if (titleStr.includes(':')) {
-      const parts = titleStr.split(':');
-      const prefix = parts[0].trim();
-      topic = parts.slice(1).join(':').trim();
-      if (prefix.includes('academic_wave') || prefix.includes('Akademik to\'lqin')) {
-        serviceId = 'academic_wave_pptx';
-        serviceTitle = "Slayd · Akademik to'lqin";
-        format = 'pptx';
-      } else if (prefix.includes('white_card') || prefix.includes('Oq kartochkali')) {
-        serviceId = 'white_card_pptx';
-        serviceTitle = 'Slayd · Oq kartochkali';
-        format = 'pptx';
-      } else if (prefix.includes('teacher_lesson_pack') || prefix.includes("O'qituvchi")) {
-        serviceId = 'teacher_lesson_pack';
-        serviceTitle = "O'qituvchi to'plami (Konspekt + Slayd)";
-        format = 'docx';
-      } else if (prefix.includes('independent_work') || prefix.includes('Mustaqil ish')) {
-        serviceId = 'independent_work_word';
-        serviceTitle = 'Mustaqil ish (Referat)';
-        format = 'docx';
-      } else if (prefix.includes('course_work') || prefix.includes('Kurs ishi')) {
-        serviceId = 'course_work_word';
-        serviceTitle = 'Kurs ishi';
-        format = 'docx';
-      } else if (prefix.includes('essay_article') || prefix.includes('Esse')) {
-        serviceId = 'essay_article_word';
-        serviceTitle = 'Esse va Ilmiy maqola';
-        format = 'docx';
-      }
-    } else {
-      if (titleStr.toLowerCase().includes('mustaqil ish') || titleStr.toLowerCase().includes('referat')) {
-        format = 'docx';
-        serviceId = 'independent_work_word';
-        serviceTitle = 'Mustaqil ish (Referat)';
-      } else if (titleStr.toLowerCase().includes('kurs ishi')) {
-        format = 'docx';
-        serviceId = 'course_work_word';
-        serviceTitle = 'Kurs ishi';
-      } else {
-        format = 'pptx';
-      }
-    }
-
-    if (!topic || topic.length < 3) topic = "Taqdimot ishi";
-    const safeTopicPart = topic.replace(/[^a-zA-Z0-9_\-\s]/g, '_').trim().replace(/\s+/g, '_').slice(0, 60);
-    const fileName = `${safeTopicPart || 'hujjat'}.${format}`;
-    const fileId = `rec_${tx.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-
-    if (existingIds.has(fileId) || existingNames.has(fileName.toLowerCase())) {
-      continue;
-    }
-
-    const approxDate = tx.date
-      ? new Date(tx.date.split('.').reverse().join('-')).getTime() || Date.now()
-      : Date.now();
-
-    const recRecord: DbUserFileRecord = {
-      id: fileId,
-      telegramId,
-      userFirstName: userProfile?.firstName || account.firstName,
-      userUsername: userProfile?.username || account.username,
-      fileName,
-      format,
-      sizeBytes: format === 'pptx' ? 44800 : format === 'docx' ? 28400 : 35000,
-      serviceId,
-      serviceTitle: `${serviceTitle}: ${topic}`,
-      mimeType: getMimeTypeForFileName(fileName),
-      hasFile: true,
-      sentToTelegram: true,
-      createdAt: approxDate,
-    };
-
-    newlyReconciled.push(recRecord);
-    existingIds.add(fileId);
-    existingNames.add(fileName.toLowerCase());
-    await kvSet(`user_file_meta:${fileId}`, recRecord);
-  }
-
-  if (newlyReconciled.length > 0) {
-    const combined = [...newlyReconciled, ...existingFiles].slice(0, 60);
-    await kvSet(`user_files:${telegramId}`, combined);
-    return combined;
-  }
-
-  return existingFiles;
-}
-
 async function resolveSavedUserFile(
   fileId: string,
   ownerTelegramId?: string
@@ -9089,40 +8242,6 @@ async function resolveSavedUserFile(
     const kvList = (await kvGet<DbUserFileRecord[]>(`user_files:${ownerTelegramId}`)) || [];
     record = kvList.find((item) => item.id === fileId) || null;
   }
-  if (!record) {
-    const meta = await kvGet<DbUserFileRecord>(`user_file_meta:${fileId}`);
-    if (meta) record = meta;
-  }
-  if (!record) {
-    const allUsers = (await dbListUsersAdmin('', 100)) || [];
-    for (const u of allUsers) {
-      const uFiles = (await kvGet<DbUserFileRecord[]>(`user_files:${u.telegramId}`)) || [];
-      const found = uFiles.find((f) => f.id === fileId);
-      if (found) {
-        record = found;
-        break;
-      }
-    }
-  }
-
-  // Fallback synthetic record if fileId is a recognized reconciliation pattern
-  if (!record && fileId.startsWith('rec_')) {
-    const format = fileId.includes('pptx') ? 'pptx' : 'docx';
-    const fallbackFileName = `hujjat_${fileId.slice(4, 20)}.${format}`;
-    record = {
-      id: fileId,
-      telegramId: ownerTelegramId || '0',
-      fileName: fallbackFileName,
-      format,
-      sizeBytes: format === 'pptx' ? 44000 : 28000,
-      mimeType: getMimeTypeForFileName(fallbackFileName),
-      createdAt: Date.now(),
-      hasFile: true,
-      sentToTelegram: true,
-      serviceTitle: "Taqdimot ishi",
-    };
-  }
-
   if (!record) return null;
 
   let buffer: Buffer | null = null;
@@ -9143,43 +8262,9 @@ async function resolveSavedUserFile(
     }
   }
 
-  // If buffer is still null (e.g. historical transaction or cache expired), synthesize dynamically!
-  if (!buffer || buffer.length === 0) {
-    try {
-      const rawTopic = record.serviceTitle?.includes(':')
-        ? record.serviceTitle.split(':').slice(1).join(':').trim()
-        : record.fileName.replace(/\.(pptx|docx|pdf|png)$/i, '').replace(/_/g, ' ');
-      const cleanTopic = rawTopic || "Boshlang'ich sinf texnologiya fani mazmuni";
-      if (record.format === 'pptx') {
-        buffer = await buildDynamicPresentationPptx(cleanTopic, record.serviceTitle);
-      } else if (record.format === 'docx') {
-        buffer = await buildDynamicWordDocx(cleanTopic, record.serviceTitle);
-      } else if (record.format === 'pdf') {
-        buffer = await buildDynamicPdf(cleanTopic, record.serviceTitle);
-      }
-      if (buffer && buffer.length > 0) {
-        const synthDiskPath = getSafeFileCachePath(fileId);
-        if (synthDiskPath) {
-          try {
-            await fs.writeFile(synthDiskPath, buffer);
-          } catch {
-            // disk cache best-effort
-          }
-        }
-      }
-    } catch (synthErr) {
-      console.error('[resolveSavedUserFile synth error]', synthErr);
-    }
-  }
-
   const mimeType = record.mimeType || getMimeTypeForFileName(record.fileName);
   return {
-    record: {
-      ...record,
-      fileBase64: undefined,
-      sizeBytes: buffer ? buffer.length : record.sizeBytes,
-      hasFile: Boolean(buffer && buffer.length > 0),
-    },
+    record: { ...record, fileBase64: undefined, hasFile: Boolean(buffer && buffer.length > 0) },
     fileName: record.fileName,
     mimeType,
     buffer,
@@ -9290,7 +8375,6 @@ async function saveAndMaybeSendUserFile(params: {
   };
 
   await dbRecordUserFile({ ...fileRecord, fileBase64: storedBase64 });
-  await kvSet(`user_file_meta:${fileId}`, fileRecord);
   const prevFiles = (await kvGet<DbUserFileRecord[]>(`user_files:${params.user.telegramId}`)) || [];
   await kvSet(`user_files:${params.user.telegramId}`, [fileRecord, ...prevFiles].slice(0, 50));
 
@@ -9315,10 +8399,11 @@ app.get('/api/files', async (req, res) => {
     res.status(401).json({ error: 'Telegram autentifikatsiyasi talab qilinadi.' });
     return;
   }
-  const [files, dbProjects] = await Promise.all([
-    reconcileAndListUserFiles(user.telegramId, { firstName: user.firstName, username: user.username }),
+  const [dbFiles, dbProjects] = await Promise.all([
+    dbListUserFiles(user.telegramId, 50),
     dbListProjects(user.telegramId, 30),
   ]);
+  const files = dbFiles || (await kvGet<DbUserFileRecord[]>(`user_files:${user.telegramId}`)) || [];
   const projects = dbProjects || [];
   res.json({ ok: true, files, projects });
 });
@@ -9530,6 +8615,181 @@ app.delete('/api/files/:id', async (req, res) => {
     prevFiles.filter((f) => f.id !== fileId)
   );
   res.json({ ok: true });
+});
+
+app.get('/api/media/image-proxy', async (req, res) => {
+  const user = getAuthenticatedTelegramUser(req);
+  const staff = getStaffSessionFromRequest(req);
+  if (!user && !staff) {
+    res.status(401).json({ error: 'Avtorizatsiya talab qilinadi.' });
+    return;
+  }
+  const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  if (!rawUrl || rawUrl.length > 2048) {
+    res.status(400).json({ error: 'Yaroqsiz rasm manzili.' });
+    return;
+  }
+  const fetched = await fetchSafePublicImageBuffer(rawUrl);
+  if (!fetched) {
+    res.status(404).json({ error: 'Rasmni yuklab bo‘lmadi.' });
+    return;
+  }
+  res.setHeader('Content-Type', fetched.mimeType);
+  res.setHeader('Cache-Control', 'private, max-age=600');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.send(fetched.buffer);
+});
+
+app.post('/api/ai/send-pptx-bot', async (req, res) => {
+  const user = getAuthenticatedTelegramUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Telegram autentifikatsiyasi talab qilinadi.' });
+    return;
+  }
+  const rawPages = Array.isArray(req.body?.pages) ? req.body.pages : [];
+  if (rawPages.length === 0 || rawPages.length > 40) {
+    res.status(400).json({ error: 'Slayd sahifalari topilmadi.' });
+    return;
+  }
+  const rawTitle =
+    typeof req.body?.title === 'string' && req.body.title.trim()
+      ? req.body.title.trim().slice(0, 120)
+      : 'SlaydCanva-taqdimot';
+  const safeBase = rawTitle.replace(/[\\/:*?"<>|]/g, '_');
+  const fileName = safeBase.toLowerCase().endsWith('.pptx') ? safeBase : `${safeBase}.pptx`;
+
+  try {
+    const buffer = await buildPptxBufferFromPages(rawPages, rawTitle);
+    const serviceId =
+      typeof req.body?.serviceId === 'string' ? req.body.serviceId.trim().slice(0, 64) : undefined;
+    const serviceTitle =
+      typeof req.body?.serviceTitle === 'string'
+        ? req.body.serviceTitle.trim().slice(0, 120)
+        : 'Taqdimot (PPTX)';
+    const caption =
+      typeof req.body?.caption === 'string' && req.body.caption.trim()
+        ? req.body.caption.trim().slice(0, 350)
+        : `✨ ${serviceTitle}: ${rawTitle}`;
+
+    const result = await saveAndMaybeSendUserFile({
+      user,
+      rawFileName: fileName,
+      fileBuffer: buffer,
+      caption,
+      serviceId,
+      serviceTitle,
+      sendToTelegram: true,
+      forceTelegram: true,
+    });
+    if (!result.ok) {
+      res.status(result.statusCode || 400).json({ error: result.error });
+      return;
+    }
+    res.json({
+      ok: true,
+      file: result.file,
+      downloadPath: result.downloadPath,
+      sentToTelegram: Boolean(result.sentToTelegram),
+      telegramError: result.telegramError,
+    });
+  } catch (err) {
+    console.error('[Server PPTX Fallback Error]', err);
+    res.status(500).json({ error: 'PPTX faylini serverda tayyorlashda xatolik yuz berdi.' });
+  }
+});
+
+app.post('/api/projects/:id/send-pptx-telegram', async (req, res) => {
+  const user = getAuthenticatedTelegramUser(req);
+  if (!user) {
+    res.status(401).json({ error: 'Telegram autentifikatsiyasi talab qilinadi.' });
+    return;
+  }
+  const projectId = String(req.params.id || '').trim();
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(projectId)) {
+    res.status(400).json({ error: "Noto'g'ri loyiha identifikatori." });
+    return;
+  }
+
+  let project = await dbGetProjectById(user.telegramId, projectId);
+  if (!project) {
+    const kvProj = await kvGet<{
+      id: string;
+      title: string;
+      mode: string;
+      pptxPages?: unknown[];
+      pdfPages?: unknown[];
+    }>(`tg_project:${user.telegramId}:default`);
+    if (kvProj && kvProj.id === projectId) {
+      project = {
+        id: kvProj.id,
+        telegramId: user.telegramId,
+        title: kvProj.title,
+        mode: (kvProj.mode as 'pptx' | 'word' | 'pdf') || 'pptx',
+        pptxPages: Array.isArray(kvProj.pptxPages) ? kvProj.pptxPages : [],
+        pdfPages: Array.isArray(kvProj.pdfPages) ? kvProj.pdfPages : [],
+        pdfOrientation: 'portrait',
+        wordDoc: {},
+        tolovgoMode: 'live',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      };
+    }
+  }
+
+  if (!project) {
+    res.status(404).json({ error: 'Loyiha topilmadi.' });
+    return;
+  }
+
+  const pagesToExport =
+    project.pptxPages && project.pptxPages.length > 0 ? project.pptxPages : project.pdfPages;
+  if (!pagesToExport || pagesToExport.length === 0) {
+    res.status(400).json({ error: "Loyihada PPTXga aylantirish uchun slaydlar yo'q." });
+    return;
+  }
+
+  const title = (project.title || 'SlaydCanva-taqdimot').trim().slice(0, 120);
+  const safeBase = title.replace(/[\\/:*?"<>|]/g, '_');
+  const fileName = safeBase.toLowerCase().endsWith('.pptx') ? safeBase : `${safeBase}.pptx`;
+
+  try {
+    const buffer = await buildPptxBufferFromPages(pagesToExport, title);
+    const serviceId =
+      typeof req.body?.serviceId === 'string' ? req.body.serviceId.trim().slice(0, 64) : undefined;
+    const serviceTitle =
+      typeof req.body?.serviceTitle === 'string'
+        ? req.body.serviceTitle.trim().slice(0, 120)
+        : 'Taqdimot (PPTX)';
+    const caption =
+      typeof req.body?.caption === 'string' && req.body.caption.trim()
+        ? req.body.caption.trim().slice(0, 350)
+        : `📄 ${title} — SlaydCanva botga yuborildi`;
+
+    const result = await saveAndMaybeSendUserFile({
+      user,
+      rawFileName: fileName,
+      fileBuffer: buffer,
+      caption,
+      serviceId,
+      serviceTitle,
+      sendToTelegram: true,
+      forceTelegram: true,
+    });
+    if (!result.ok) {
+      res.status(result.statusCode || 400).json({ error: result.error });
+      return;
+    }
+    res.json({
+      ok: true,
+      file: result.file,
+      downloadPath: result.downloadPath,
+      sentToTelegram: Boolean(result.sentToTelegram),
+      telegramError: result.telegramError,
+    });
+  } catch (err) {
+    console.error('[Project PPTX Telegram Error]', err);
+    res.status(500).json({ error: 'PPTX faylini tayyorlab botga yuborishda xatolik.' });
+  }
 });
 
 app.get('/api/admin/support/tickets', async (req, res) => {
@@ -10051,9 +9311,6 @@ app.post('/api/telegram/auth/webapp', async (req, res) => {
     void notifyNewUserToCrmAndStaff(account);
   }
   const staff = await resolveStaffAccess(profile.telegramId);
-  const subStatus = staff.isStaff
-    ? { ok: true, missingChannels: [] }
-    : await checkUserMandatorySubscriptions(profile.telegramId);
   const sessionToken = issueSessionCookieAndToken(req, res, profile);
   res.json({
     ok: true,
@@ -10065,7 +9322,6 @@ app.post('/api/telegram/auth/webapp', async (req, res) => {
     managerPermissions: staff.permissions,
     sessionToken,
     account,
-    missingChannels: subStatus.missingChannels,
     kvConfigured: hasPersistentStorage(),
     dbDriver: getStorageDriver(),
   });
@@ -10115,9 +9371,6 @@ app.post('/api/telegram/auth/verify', async (req, res) => {
   if (account.isNewUser) {
     void notifyNewUserToCrmAndStaff(account);
   }
-  const subStatus = staff.isStaff
-    ? { ok: true, missingChannels: [] }
-    : await checkUserMandatorySubscriptions(profile.telegramId);
   const sessionToken = issueSessionCookieAndToken(req, res, profile);
   res.json({
     ok: true,
@@ -10129,7 +9382,6 @@ app.post('/api/telegram/auth/verify', async (req, res) => {
     managerPermissions: staff.permissions,
     sessionToken,
     account,
-    missingChannels: subStatus.missingChannels,
     kvConfigured: hasPersistentStorage(),
     dbDriver: getStorageDriver(),
   });
@@ -10182,9 +9434,6 @@ app.get('/api/telegram/auth/poll', async (req, res) => {
   if (account.isNewUser) {
     void notifyNewUserToCrmAndStaff(account);
   }
-  const subStatus = staff.isStaff
-    ? { ok: true, missingChannels: [] }
-    : await checkUserMandatorySubscriptions(profile.telegramId);
   const sessionToken = issueSessionCookieAndToken(req, res, profile);
   res.json({
     authenticated: true,
@@ -10196,7 +9445,6 @@ app.get('/api/telegram/auth/poll', async (req, res) => {
     managerPermissions: staff.permissions,
     sessionToken,
     account,
-    missingChannels: subStatus.missingChannels,
     kvConfigured: hasPersistentStorage(),
     dbDriver: getStorageDriver(),
   });
@@ -11049,53 +10297,7 @@ app.post('/api/telegram/webhook', async (req, res) => {
         const loginUrl = `${origin}/?tg_auth=${encodeURIComponent(loginToken)}`;
         const staffLoginUrl = (!siteCfg.telegramOnlyMode || staff.isStaff) ? loginUrl : undefined;
 
-        if (cmd === '/join') {
-          const roomCode = arg.trim().replace(/\D/g, '').slice(0, 6);
-          const room = roomCode ? getOnlineGameRoomPublic(roomCode) : null;
-          if (!room) {
-            await telegramApi('sendMessage', {
-              chat_id: cid,
-              text: "🎮 O'yinga qo'shilish uchun 6 xonali kodni yuboring. Masalan: <code>/join 482910</code>",
-              parse_mode: 'HTML',
-            });
-          } else {
-            const gameUrl = `${origin}/?game=${room.roomCode}`;
-            await telegramApi('sendMessage', {
-              chat_id: cid,
-              text:
-                `🎮 <b>${escapeTgHtml(room.title)}</b>\n` +
-                `🔑 Xona kodi: <code>${room.roomCode}</code>\n` +
-                `👥 Ishtirokchilar: ${room.players.length} nafar\n\n` +
-                `Pastdagi tugmani bosib o'z telefoningizdan online o'yinga kiring:`,
-              parse_mode: 'HTML',
-              reply_markup: {
-                inline_keyboard: [[{ text: `🚀 O'yinga kirish (${room.roomCode})`, web_app: { url: gameUrl } }]],
-              },
-            });
-          }
-          res.json({ ok: true });
-          return;
-        }
-
         if (cmd === '/start' || cmd === '/login' || cmd === '/auth') {
-          if (arg.startsWith('game_')) {
-            const gameCode = arg.slice(5).trim().replace(/\D/g, '').slice(0, 6);
-            const room = gameCode ? getOnlineGameRoomPublic(gameCode) : null;
-            const gameUrl = `${origin}/?game=${gameCode}`;
-            await telegramApi('sendMessage', {
-              chat_id: cid,
-              text: room
-                ? `🎮 <b>Online Dars O'yini: ${escapeTgHtml(room.title)}</b>\n🔑 Xona kodi: <code>${room.roomCode}</code>\n\nO'yinga qo'shilish uchun tugmani bosing:`
-                : `🎮 Xona kodi: <code>${escapeTgHtml(gameCode)}</code>\nO'yin ilovasini ochish uchun tugmani bosing:`,
-              parse_mode: 'HTML',
-              reply_markup: {
-                inline_keyboard: [[{ text: `🎮 O'yinga qo'shilish (${gameCode})`, web_app: { url: gameUrl } }]],
-              },
-            });
-            res.json({ ok: true });
-            return;
-          }
-
           if (arg.startsWith('auth_')) {
             const nonce = arg.slice(5).trim();
             if (/^[a-zA-Z0-9_-]{8,48}$/.test(nonce)) {
