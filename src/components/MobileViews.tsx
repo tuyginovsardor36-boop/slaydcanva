@@ -150,6 +150,34 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </button>
       </section>
 
+      {/* Teacher Interactive Classroom Game Hub Card */}
+      <section className="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-4 border border-indigo-700/60 shadow-lg relative overflow-hidden">
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-1">
+            <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono text-[10px] font-bold uppercase tracking-wider">
+              O'QITUVCHILAR UCHUN
+            </span>
+            <h3 className="text-sm font-bold text-white flex items-center gap-1.5 pt-0.5">
+              <span>🎮 Dars O'yinlari & Jamoaviy Musobaqa</span>
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              O'quvchilar uchun darsda jamoaviy bellashuv: O'zbekcha va English, +/- ballar, Jeopardy, Quiz, Omadli g'ildirak va Bot yordamchisi!
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex items-center justify-between pt-2 border-t border-indigo-900/60">
+          <span className="text-[11px] text-amber-300 font-medium">⚡ 2-6 Jamoa yoki yakka o'yin</span>
+          <button
+            type="button"
+            onClick={() => onOpenTab('games')}
+            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white text-xs font-bold shadow-md shadow-emerald-950 flex items-center gap-1.5 active:scale-95 transition-transform"
+          >
+            <span>O'yinni boshlash</span>
+            <span>→</span>
+          </button>
+        </div>
+      </section>
+
       {/* Primary AI Services */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between px-0.5">
@@ -214,7 +242,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               <div className="text-xs font-semibold text-zinc-900 truncate">{svc.shortTitle}</div>
               <div className="text-[11px] font-mono tabular-nums font-semibold text-red-600">
-                {formatSom(effectivePricing.services[svc.id].basePrice)}
+                {formatSom(effectivePricing.services[svc.id]?.basePrice || 5000)}
               </div>
             </button>
           ))}

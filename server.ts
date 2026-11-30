@@ -1,9 +1,11 @@
 import 'dotenv/config';
 import express from 'express';
+import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import apiApp from './api/index.ts';
+import { attachGameWebSocketServer } from './lib/onlineGameServer.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -34,8 +36,11 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`SlaydCanva server running on http://0.0.0.0:${PORT}`);
+  const httpServer = http.createServer(app);
+  attachGameWebSocketServer(httpServer);
+
+  httpServer.listen(PORT, '0.0.0.0', () => {
+    console.log(`SlaydCanva server + Game WebSocket running on http://0.0.0.0:${PORT}`);
   });
 }
 

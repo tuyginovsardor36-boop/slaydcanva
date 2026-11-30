@@ -2045,7 +2045,13 @@ export async function adminUpsertMandatoryChannel(
     enabled: boolean;
     priority: number;
   }
-): Promise<{ ok: boolean; channels?: MandatoryChannelRecord[]; error?: string }> {
+): Promise<{
+  ok: boolean;
+  channels?: MandatoryChannelRecord[];
+  checkOk?: boolean;
+  checkMessage?: string;
+  error?: string;
+}> {
   const res = await fetch('/api/admin/channels', {
     method: 'POST',
     credentials: 'same-origin',
@@ -2058,10 +2064,17 @@ export async function adminUpsertMandatoryChannel(
   const data = (await res.json().catch(() => ({}))) as {
     ok?: boolean;
     channels?: MandatoryChannelRecord[];
+    checkOk?: boolean;
+    checkMessage?: string;
     error?: string;
   };
   if (!res.ok) return { ok: false, error: data.error || 'Kanal saqlanmadi.' };
-  return { ok: true, channels: Array.isArray(data.channels) ? data.channels : [] };
+  return {
+    ok: true,
+    channels: Array.isArray(data.channels) ? data.channels : [],
+    checkOk: typeof data.checkOk === 'boolean' ? data.checkOk : undefined,
+    checkMessage: typeof data.checkMessage === 'string' ? data.checkMessage : undefined,
+  };
 }
 
 export async function adminTestMandatoryChannel(

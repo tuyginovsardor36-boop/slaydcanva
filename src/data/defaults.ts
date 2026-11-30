@@ -256,6 +256,7 @@ export const DEFAULT_PRICING_SETTINGS: AppPricingSettings = {
     academic_wave_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
     white_card_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
     ai_canvas_design: { basePrice: 3000, baseLimit: 3, extraStepPrice: 500 },
+    teacher_lesson_pack: { basePrice: 5000, baseLimit: 7, extraStepPrice: 500 },
     independent_work_word: { basePrice: 5000, baseLimit: 2, extraStepPrice: 1500 },
     course_work_word: { basePrice: 9000, baseLimit: 3, extraStepPrice: 2000 },
     essay_article_word: { basePrice: 4000, baseLimit: 1, extraStepPrice: 1000 },
@@ -276,6 +277,12 @@ export function computeServicePrice(
   const s = pricing?.services || DEFAULT_PRICING_SETTINGS.services;
   if (serviceId === 'academic_wave_pptx' || serviceId === 'white_card_pptx') {
     const cfg = s[serviceId] || DEFAULT_PRICING_SETTINGS.services[serviceId];
+    const safe = Math.min(30, Math.max(5, Math.round(count || cfg.baseLimit)));
+    if (safe <= cfg.baseLimit) return cfg.basePrice;
+    return cfg.basePrice + (safe - cfg.baseLimit) * cfg.extraStepPrice;
+  }
+  if (serviceId === 'teacher_lesson_pack') {
+    const cfg = s.teacher_lesson_pack || { basePrice: 5000, baseLimit: 7, extraStepPrice: 500 };
     const safe = Math.min(30, Math.max(5, Math.round(count || cfg.baseLimit)));
     if (safe <= cfg.baseLimit) return cfg.basePrice;
     return cfg.basePrice + (safe - cfg.baseLimit) * cfg.extraStepPrice;

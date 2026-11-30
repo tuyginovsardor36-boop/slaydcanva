@@ -404,3 +404,341 @@ export function buildAcademicWordDocument(
     },
   };
 }
+
+export interface TeacherLessonStage {
+  stageNumber?: number;
+  title: string;
+  allocatedTime: string;
+  teacherActivity: string;
+  studentActivity: string;
+  method?: string;
+}
+
+export interface TeacherTestItem {
+  questionNumber?: number;
+  question: string;
+  options: { A: string; B: string; C: string; D: string };
+  correctAnswer: string;
+}
+
+export interface GeneratedTeacherPackData {
+  lessonTitle?: string;
+  gradeLevel?: string;
+  subject?: string;
+  durationMinutes?: number;
+  objectives?: {
+    educational?: string;
+    developmental?: string;
+    upbringing?: string;
+  };
+  competencies?: {
+    core?: string[];
+    subjectSpecific?: string[];
+  };
+  methodology?: {
+    lessonType?: string;
+    methods?: string[];
+    equipment?: string[];
+  };
+  stages?: TeacherLessonStage[];
+  lessonContentBody?: string[];
+  controlTests?: TeacherTestItem[];
+  homework?: string;
+  references?: string[];
+}
+
+export function buildTeacherPackWordDocument(
+  data: GeneratedTeacherPackData,
+  meta: TemplateMetadata
+): { wordDoc: WordDocumentData; docTitle: string } {
+  const docTitle = (data.lessonTitle || meta.subject || 'Dars ishlanmasi').trim();
+  const subject = (data.subject || meta.subject || "Fan").trim();
+  const grade = (data.gradeLevel || meta.course || "Boshlang'ich / O'rta sinf").trim();
+  const teacher = (meta.authorName || meta.teacher || "O'qituvchi").trim();
+  const school = (meta.institution || "Umumiy o'rta ta'lim maktabi").trim();
+  const city = (meta.city || 'Toshkent').trim();
+  const academicYear = (meta.academicYear || '2025–2026').trim();
+
+  const parts: string[] = [];
+
+  // TITUL SHEET (1-Sahifa)
+  parts.push(
+    `<div class="doc-titul-page" style="min-height:980px;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;">` +
+      `<div class="doc-titul-top">` +
+        `<p style="text-align:center;font-weight:bold;margin:0 0 4pt 0;font-size:13pt;">O'ZBEKISTON RESPUBLIKASI MAKTABGACHA VA MAKTAB TA'LIMI VAZIRLIGI</p>` +
+        `<p style="text-align:center;font-weight:bold;margin:0 0 10pt 0;font-size:12pt;color:#0F766E;">${escapeHtml(school.toUpperCase())}</p>` +
+        `<p style="text-align:center;margin:0 0 4pt 0;"><strong>Fan:</strong> ${escapeHtml(subject)} &nbsp;|&nbsp; <strong>Sinf:</strong> ${escapeHtml(grade)}</p>` +
+      `</div>` +
+      `<div class="doc-titul-center" style="margin:auto 0;padding:24px 0;text-align:center;">` +
+        `<h1 style="font-size:24pt;font-weight:bold;color:#0F766E;margin:0 0 12pt 0;letter-spacing:1px;">45 DAQIQALIK BIR SOATLIK DARS ISHLANMASI</h1>` +
+        `<p style="font-size:14pt;font-weight:bold;color:#1E293B;margin:0 0 10pt 0;">(Texnologik xarita, ko'rgazmali dars konspekti va testlar)</p>` +
+        `<p style="font-size:16pt;font-weight:bold;line-height:1.4;margin:16pt 0 0 0;">Mavzu: "${escapeHtml(docTitle)}"</p>` +
+      `</div>` +
+      `<div class="doc-titul-bottom">` +
+        `<p style="text-align:right;line-height:1.6;margin:0 0 4pt 0;"><strong>Tuzuvchi o'qituvchi:</strong> ${escapeHtml(teacher)}</p>` +
+        `<p style="text-align:right;line-height:1.6;margin:0 0 16pt 0;"><strong>Metod birlashma rahbari:</strong> __________________</p>` +
+        `<p style="text-align:center;font-weight:bold;margin:0 0 4pt 0;">${escapeHtml(city)} – ${escapeHtml(academicYear)}</p>` +
+      `</div>` +
+    `</div>`
+  );
+
+  parts.push('<hr class="doc-page-break" />');
+
+  // TEXNOLOGIK XARITA & METODIK MAZMUN
+  parts.push(`<h2 style="text-align:center;margin:0 0 14pt 0;color:#0F766E;">DARS REJASI VA TEXNOLOGIK XARITASI</h2>`);
+
+  // Passport Table
+  parts.push(
+    `<table style="width:100%;border-collapse:collapse;margin-bottom:14pt;font-size:11pt;" border="1">` +
+      `<tbody>` +
+        `<tr><td style="padding:6pt;width:30%;background:#F8FAFC;font-weight:bold;">Fan va sinf</td><td style="padding:6pt;">${escapeHtml(subject)}, ${escapeHtml(grade)}</td></tr>` +
+        `<tr><td style="padding:6pt;background:#F8FAFC;font-weight:bold;">Dars mavzusi</td><td style="padding:6pt;font-weight:bold;">${escapeHtml(docTitle)}</td></tr>` +
+        `<tr><td style="padding:6pt;background:#F8FAFC;font-weight:bold;">Ajratilgan vaqt</td><td style="padding:6pt;">45 daqiqa (1 akademik soat)</td></tr>` +
+        `<tr><td style="padding:6pt;background:#F8FAFC;font-weight:bold;">Dars turi va metodi</td><td style="padding:6pt;">${escapeHtml(data.methodology?.lessonType || "Yangi bilim beruvchi va mustahkamlovchi dars")}; Metodlar: ${escapeHtml((data.methodology?.methods || ["Aqliy hujum", "Klaster", "Keys-stadi", "Guruhlarda ishlash"]).join(', '))}</td></tr>` +
+        `<tr><td style="padding:6pt;background:#F8FAFC;font-weight:bold;">Dars jihozi</td><td style="padding:6pt;">${escapeHtml((data.methodology?.equipment || ["Multimedia taqdimoti (slaydlar)", "Darslik", "Tarqatma test kartochkalari", "Ko'rgazmali plakat"]).join(', '))}</td></tr>` +
+      `</tbody>` +
+    `</table>`
+  );
+
+  // Objectives
+  parts.push(`<h3 style="margin:12pt 0 6pt 0;color:#1E293B;">1. Darsning maqsadlari:</h3>`);
+  parts.push(`<p style="margin:0 0 4pt 0;text-align:justify;"><strong>a) Ta'limiy maqsad:</strong> ${escapeHtml(data.objectives?.educational || `O'quvchilarga "${docTitle}" mavzusi bo'yicha nazariy tushunchalarni o'rgatish, asosiy qoidalar va amaliy ko'nikmalarni to'liq shakllantirish.`)}</p>`);
+  parts.push(`<p style="margin:0 0 4pt 0;text-align:justify;"><strong>b) Tarbiyaviy maqsad:</strong> ${escapeHtml(data.objectives?.upbringing || "O'quvchilarda jamoada ishlash, o'zaro hamjihatlik, fanga va mustaqil izlanishga mehr-muhabbat tuyg'ularini tarbiyalash.")}</p>`);
+  parts.push(`<p style="margin:0 0 10pt 0;text-align:justify;"><strong>d) Rivojlantiruvchi maqsad:</strong> ${escapeHtml(data.objectives?.developmental || "O'quvchilarning mantiqiy fikrlashini, ijodiy tafakkurini, tahlil qilish va mustaqil xulosalar chiqarish qobiliyatini yuksaltirish.")}</p>`);
+
+  // Competencies
+  parts.push(`<h3 style="margin:12pt 0 6pt 0;color:#1E293B;">2. Shakllantiriladigan kompetensiyalar:</h3>`);
+  const coreComps = data.competencies?.core || [
+    "Axborot bilan ishlash kompetensiyasi (axborotlarni izlash, saralash va tahlil qilish)",
+    "O'zini o'zi rivojlantirish kompetensiyasi (mustaqil o'qib-o'rganish)",
+    "Ijtimoiy-madaniy kompetensiya (jamoada xushmuomala bo'lish va faol ishtirok)",
+  ];
+  const specComps = data.competencies?.subjectSpecific || [
+    `Fanga oid nazariy bilimlarni amaliy vaziyatlarda erkin qo'llay olish kompetensiyasi`,
+    `Mavzu doirasidagi masalalar, diagrammalar va topshiriqlarni mustaqil bajarish kompetensiyasi`,
+  ];
+  parts.push(`<p style="margin:0 0 4pt 0;"><strong>Tayanch kompetensiyalar:</strong></p><ul>`);
+  coreComps.forEach((c) => parts.push(`<li style="margin-bottom:3pt;">${escapeHtml(c)}</li>`));
+  parts.push(`</ul>`);
+  parts.push(`<p style="margin:4pt 0 4pt 0;"><strong>Fanga oid kompetensiyalar:</strong></p><ul>`);
+  specComps.forEach((c) => parts.push(`<li style="margin-bottom:3pt;">${escapeHtml(c)}</li>`));
+  parts.push(`</ul>`);
+
+  parts.push('<hr class="doc-page-break" />');
+
+  // CHRONOMETRIC STAGES TABLE (45-daqiqalik xronometraj jadvali)
+  parts.push(`<h3 style="margin:0 0 10pt 0;color:#0F766E;">3. Darsning 45 daqiqalik bosqichlari (Xronometraj xaritasi):</h3>`);
+  const defaultStages: TeacherLessonStage[] = [
+    {
+      stageNumber: 1,
+      title: "Tashkiliy qism",
+      allocatedTime: "3 daqiqa",
+      teacherActivity: "Salomlashadi, o'quvchilar davomatini aniqlaydi, dars qurollari va sinf tozaligini ko'zdan kechiradi, o'quvchilarda ijobiy kayfiyat yaratadi.",
+      studentActivity: "O'qituvchi bilan salomlashadi, darsga hozirlanadi, navbatchi davomat haqida axborot beradi.",
+      method: "Suhbat, motivatsiya"
+    },
+    {
+      stageNumber: 2,
+      title: "O'tilgan mavzuni so'rash va mustahkamlash",
+      allocatedTime: "7 daqiqa",
+      teacherActivity: "O'tilgan mavzu bo'yicha blits-savollar va qisqa tarqatma topshiriqlar beradi, o'quvchilar javoblarini tahlil qiladi va rag'batlantiradi.",
+      studentActivity: "Savollarga faol javob beradi, o'zaro to'ldiradi va bilimlarni esga oladi.",
+      method: "Aqliy hujum, Savol-javob"
+    },
+    {
+      stageNumber: 3,
+      title: "Yangi mavzu bayoni",
+      allocatedTime: "20 daqiqa",
+      teacherActivity: `"${docTitle}" mavzusi mazmunini slaydlar va ko'rgazmali misollar yordamida izchil tushuntiradi. Yangi tushunchalar va formulalarni doskada/ekranda yoritadi.`,
+      studentActivity: "Daftarlariga yangi mavzu sarlavhasini, asosiy qoida va ta'riflarni yozib boradi, tushunmagan joylarini so'raydi.",
+      method: "Ko'rgazmali ma'ruza, Taqdimot"
+    },
+    {
+      stageNumber: 4,
+      title: "Yangi mavzuni mustahkamlash",
+      allocatedTime: "10 daqiqa",
+      teacherActivity: "Guruhlarga yoki juftliklarga amaliy mashqlar va kartochka topshiriqlarini beradi, o'quvchilar faoliyatini yo'naltirib boradi.",
+      studentActivity: "Berilgan topshiriq va mashqlarni mustaqil yoki guruhda bajaradi, javoblarini himoya qiladi.",
+      method: "Klaster, Keys-stadi, Mashq"
+    },
+    {
+      stageNumber: 5,
+      title: "O'quvchilarni baholash va rag'batlantirish",
+      allocatedTime: "3 daqiqa",
+      teacherActivity: "Darsda faol ishtirok etgan o'quvchilarni formativ baholaydi, baholarni izohlab kundaliklariga qo'yadi.",
+      studentActivity: "Baho va izohlarni eshitadi, o'z bilim darajasini tahlil qiladi.",
+      method: "Kriterial baholash"
+    },
+    {
+      stageNumber: 6,
+      title: "Uyga vazifa berish va yo'riqnoma",
+      allocatedTime: "2 daqiqa",
+      teacherActivity: `Darslikdagi tegishli mavzu, qoidalar va mashqlarni (uy vazifasi: ${escapeHtml(data.homework || "Mavzuni o'qib, konspekt qilish va 3-5 ta misol yechish")}) tushuntiradi.`,
+      studentActivity: "Uyga vazifani aniq belgilab oladi, yo'riqnomani tinglaydi.",
+      method: "Tushuntirish"
+    }
+  ];
+
+  const stages = Array.isArray(data.stages) && data.stages.length >= 4 ? data.stages : defaultStages;
+
+  parts.push(
+    `<table style="width:100%;border-collapse:collapse;margin-bottom:14pt;font-size:10.5pt;" border="1">` +
+      `<thead>` +
+        `<tr style="background:#0F766E;color:#FFFFFF;text-align:center;">` +
+          `<th style="padding:6pt;width:8%;">Bosqich</th>` +
+          `<th style="padding:6pt;width:20%;">Nomi va vaqti</th>` +
+          `<th style="padding:6pt;width:34%;">O'qituvchi faoliyati</th>` +
+          `<th style="padding:6pt;width:26%;">O'quvchi faoliyati</th>` +
+          `<th style="padding:6pt;width:12%;">Metod</th>` +
+        `</tr>` +
+      `</thead>` +
+      `<tbody>`
+  );
+
+  stages.forEach((st, idx) => {
+    const sNum = st.stageNumber || idx + 1;
+    const bg = idx % 2 === 0 ? '#FFFFFF' : '#F8FAFC';
+    parts.push(
+      `<tr style="background:${bg};">` +
+        `<td style="padding:6pt;text-align:center;font-weight:bold;">${sNum}</td>` +
+        `<td style="padding:6pt;"><strong>${escapeHtml(st.title)}</strong><br/><span style="color:#0F766E;font-size:9.5pt;">(${escapeHtml(st.allocatedTime)})</span></td>` +
+        `<td style="padding:6pt;text-align:justify;">${escapeHtml(st.teacherActivity)}</td>` +
+        `<td style="padding:6pt;text-align:justify;">${escapeHtml(st.studentActivity)}</td>` +
+        `<td style="padding:6pt;text-align:center;font-size:9.5pt;">${escapeHtml(st.method || "Interaktiv")}</td>` +
+      `</tr>`
+    );
+  });
+  parts.push(`</tbody></table>`);
+
+  // DETAILED LESSON CONTENT (Yangi mavzu bayoni konspekti)
+  parts.push('<hr class="doc-page-break" />');
+  parts.push(`<h3 style="margin:0 0 10pt 0;color:#0F766E;">4. Yangi mavzu bayoni (O'qituvchi konspekti):</h3>`);
+  const contentParas = Array.isArray(data.lessonContentBody) && data.lessonContentBody.length > 0
+    ? data.lessonContentBody
+    : [
+        `"${docTitle}" mavzusi ta'lim dasturining muhim qismi hisoblanadi. Dars boshida o'quvchilarga mavzuning asosiy g'oyasi, uning hayotdagi va amaliyotdagi o'rni ko'rgazmali misollar vositasida tushuntiriladi.`,
+        `O'qituvchi yangi qoidalarni bosqichma-bosqich bayon etadi: avvalo tayanch tushunchalar mustahkamlanadi, so'ngra chuqurlashtirilgan misollar va tahlillar ko'rsatiladi. Dars jarayonida multimedia slaydlaridan foydalanish o'quvchilarning vizual qabul qilish darajasini 40% ga oshiradi.`,
+        `Amaliy qismda o'quvchilar mustaqil topshiriqlarni bajaradilar. O'qituvchi sinf bo'ylab aylanib, qiynalayotgan o'quvchilarga yo'naltiruvchi savollar beradi va ularning mustaqil xulosaga kelishlariga ko'maklashadi.`,
+        `Dars yakunida mavzuning asosiy xulosalari umumlashtiriladi va kundalik hayot bilan bog'lanishi ko'rsatiladi.`
+      ];
+  contentParas.forEach((p) => {
+    parts.push(`<p style="text-align:justify;text-indent:1.25cm;line-height:1.55;margin:0 0 8pt 0;">${escapeHtml(p)}</p>`);
+  });
+
+  // EVALUATION TESTS & ANSWER KEY (5 ta 4 variantli test)
+  parts.push('<hr class="doc-page-break" />');
+  parts.push(`<h3 style="margin:0 0 10pt 0;color:#0F766E;">5. Nazorat testlari va tarqatma topshiriqlar:</h3>`);
+  parts.push(`<p style="font-size:11pt;color:#64748B;margin:0 0 10pt 0;">(O'quvchilar bilimini tekshirish uchun 4 variantli test savollari)</p>`);
+
+  const tests = Array.isArray(data.controlTests) && data.controlTests.length > 0
+    ? data.controlTests
+    : [
+        {
+          questionNumber: 1,
+          question: `"${docTitle}" mavzusining asosiy maqsadi nimadan iborat?`,
+          options: {
+            A: "Nazariy bilimlarni mustahkamlash va amaliyotda qo'llash",
+            B: "Faqat ma'lumotlarni yodlab olish",
+            C: "Faqat formulalarni ko'chirib yozish",
+            D: "Mavzuni mustaqil tahlil qilmaslik"
+          },
+          correctAnswer: "A"
+        },
+        {
+          questionNumber: 2,
+          question: `Mavzuga oid eng muhim tamoyil to'g'ri ko'rsatilgan javobni toping:`,
+          options: {
+            A: "Izchillik, ko'rgazmalilik va tizimlilik",
+            B: "Tizimsizlik va shoshma-shosharlik",
+            C: "Faqat yakuniy testga tayyorgarlik",
+            D: "Nazariyasiz faqat quruq yodlash"
+          },
+          correctAnswer: "A"
+        },
+        {
+          questionNumber: 3,
+          question: `Darsda qo'llanilgan interaktiv metodlardan qaysi biri o'quvchilar fikrini erkin jamlashga yordam beradi?`,
+          options: {
+            A: "Aqliy hujum (Brainstorming)",
+            B: "Quruq ma'ruza",
+            C: "Mustaqil kitob ko'chirish",
+            D: "Passiv tinglash"
+          },
+          correctAnswer: "A"
+        },
+        {
+          questionNumber: 4,
+          question: `O'quvchilar o'rtasida hamkorlikni rivojlantiruvchi ish shakli qaysi?`,
+          options: {
+            A: "Guruhlarda va juftliklarda ishlash",
+            B: "Faqat yakka holda jim o'tirish",
+            C: "Doskadan mexanik ko'chirish",
+            D: "O'zaro savol bermaslik"
+          },
+          correctAnswer: "A"
+        },
+        {
+          questionNumber: 5,
+          question: `Yangi mavzuni mustahkamlash bosqichida o'quvchi nima qilishi lozim?`,
+          options: {
+            A: "Amaliy topshiriqlarni mustaqil bajarishi va xulosa chiqarishi",
+            B: "Daftarni yopib qo'yishi",
+            C: "Faqat o'qituvchining bahosini kutishi",
+            D: "Vazifani bajarmasdan o'tirishi"
+          },
+          correctAnswer: "A"
+        }
+      ];
+
+  tests.forEach((t, idx) => {
+    const qNum = t.questionNumber || idx + 1;
+    parts.push(
+      `<div style="margin-bottom:12pt;padding:8pt;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:4px;">` +
+        `<p style="font-weight:bold;margin:0 0 6pt 0;">${qNum}-savol. ${escapeHtml(t.question)}</p>` +
+        `<p style="margin:0 0 3pt 0;padding-left:14pt;">A) ${escapeHtml(t.options.A)}</p>` +
+        `<p style="margin:0 0 3pt 0;padding-left:14pt;">B) ${escapeHtml(t.options.B)}</p>` +
+        `<p style="margin:0 0 3pt 0;padding-left:14pt;">C) ${escapeHtml(t.options.C)}</p>` +
+        `<p style="margin:0 0 3pt 0;padding-left:14pt;">D) ${escapeHtml(t.options.D)}</p>` +
+      `</div>`
+    );
+  });
+
+  // ANSWER KEY TABLE (O'qituvchi uchun to'g'ri javoblar kaliti)
+  parts.push(`<h4 style="margin:14pt 0 6pt 0;color:#0F766E;">Testlarning to'g'ri javoblari kaliti:</h4>`);
+  parts.push(
+    `<table style="width:70%;border-collapse:collapse;margin-bottom:14pt;font-size:11pt;text-align:center;" border="1">` +
+      `<thead><tr style="background:#0F766E;color:#FFFFFF;"><th style="padding:4pt;">Savol raqami</th>`
+  );
+  tests.forEach((_, idx) => parts.push(`<th style="padding:4pt;">${idx + 1}</th>`));
+  parts.push(`</tr></thead><tbody><tr style="font-weight:bold;background:#F0FDF4;color:#047857;"><td style="padding:4pt;">To'g'ri javob</td>`);
+  tests.forEach((t) => parts.push(`<td style="padding:4pt;">${escapeHtml(t.correctAnswer || 'A')}</td>`));
+  parts.push(`</tr></tbody></table>`);
+
+  // ADABIYOTLAR
+  parts.push('<hr class="doc-page-break" />');
+  parts.push(`<h3 style="margin:0 0 10pt 0;color:#0F766E;">6. Foydalanilgan adabiyotlar va manbalar:</h3>`);
+  const refs = Array.isArray(data.references) && data.references.length > 0
+    ? data.references
+    : [
+        `1. O'zbekiston Respublikasi umumiy o'rta ta'lim Davlat Ta'lim Standarti (DTS). Toshkent, 2023.`,
+        `2. ${subject} fani bo'yicha umumta'lim maktablarining namunaviy o'quv dasturi.`,
+        `3. Pedagogik texnologiyalar va pedagogik mahorat. Metodik qo'llanma. Toshkent, 2024.`,
+        `4. ZiyoNET axborot-ta'lim portali (https://ziyonet.uz).`,
+        `5. Maktabgacha va maktab ta'limi vazirligi elektron resurslari (https://uzedu.uz).`
+      ];
+  parts.push('<ol>');
+  refs.forEach((ref) => {
+    parts.push(`<li style="line-height:1.5;margin-bottom:4pt;">${escapeHtml(ref)}</li>`);
+  });
+  parts.push('</ol>');
+
+  return {
+    docTitle: `Dars_ishlanmasi_${docTitle.replace(/\s+/g, '_')}`,
+    wordDoc: {
+      html: parts.join('\n'),
+      fontFamily: 'Times New Roman, Times, serif',
+      fontSize: 16,
+      marginPreset: 'gost_academic',
+    },
+  };
+}

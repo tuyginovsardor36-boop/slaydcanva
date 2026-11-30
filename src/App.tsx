@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -26,6 +26,7 @@ import {
   TopUpView,
 } from './components/MobileViews';
 import { TopBar } from './components/TopBar';
+import { TeacherGameHub } from './components/TeacherGameHub';
 import { WordWorkspace } from './components/WordWorkspace';
 import {
   createInitialPdfPages,
@@ -153,13 +154,28 @@ function loadSavedState(): SlaydCanvaState {
 }
 
 export default function App() {
+  const initialGameCode = useMemo(() => {
+    const queryGame = new URLSearchParams(window.location.search).get('game');
+    const cleanQuery = queryGame ? queryGame.replace(/\D/g, '').slice(0, 6) : '';
+    if (cleanQuery.length === 6) return cleanQuery;
+    const webApp = (window as TelegramWebAppWindow).Telegram?.WebApp as
+      | { initDataUnsafe?: { start_param?: string } }
+      | undefined;
+    const sp = webApp?.initDataUnsafe?.start_param || '';
+    if (sp.startsWith('game_')) {
+      const cleanSp = sp.slice(5).replace(/\D/g, '').slice(0, 6);
+      if (cleanSp.length === 6) return cleanSp;
+    }
+    return '';
+  }, []);
+
   const [state, setState] = useState<SlaydCanvaState>(loadSavedState);
   const [pptxHistory, setPptxHistory] = useState<HistoryStack>({ past: [], future: [] });
   const [pdfHistory, setPdfHistory] = useState<HistoryStack>({ past: [], future: [] });
   const [isExporting, setIsExporting] = useState(false);
-  const [desktopView, setDesktopView] = useState<DesktopView>('services');
+  const [desktopView, setDesktopView] = useState<DesktopView>(initialGameCode ? 'games' : 'services');
   const [selectedAiService, setSelectedAiService] = useState<AiServiceId>('academic_wave_pptx');
-  const [mobileTab, setMobileTab] = useState<MobileTab>('home');
+  const [mobileTab, setMobileTab] = useState<MobileTab>(initialGameCode ? 'games' : 'home');
   const [mobileServiceOpen, setMobileServiceOpen] = useState(false);
   const [desktopTopUpOpen, setDesktopTopUpOpen] = useState(false);
   const [desktopProfileOpen, setDesktopProfileOpen] = useState(false);
@@ -420,6 +436,7 @@ export default function App() {
               user?: TelegramUser;
               sessionToken?: string;
               account?: TelegramAccountResponse;
+              missingChannels?: MandatoryChannelPublic[];
               kvConfigured?: boolean;
               isAdmin?: boolean;
               isManager?: boolean;
@@ -433,6 +450,7 @@ export default function App() {
                   user: data.user,
                   sessionToken: data.sessionToken,
                   account: data.account,
+                  missingChannels: data.missingChannels,
                   kvConfigured: data.kvConfigured,
                   isAdmin: data.isAdmin,
                   isManager: data.isManager,
@@ -467,6 +485,7 @@ export default function App() {
                 user?: TelegramUser;
                 sessionToken?: string;
                 account?: TelegramAccountResponse;
+                missingChannels?: MandatoryChannelPublic[];
                 kvConfigured?: boolean;
                 isAdmin?: boolean;
                 isManager?: boolean;
@@ -480,6 +499,7 @@ export default function App() {
                     user: data.user,
                     sessionToken: data.sessionToken,
                     account: data.account,
+                    missingChannels: data.missingChannels,
                     kvConfigured: data.kvConfigured,
                     isAdmin: data.isAdmin,
                     isManager: data.isManager,
@@ -560,6 +580,7 @@ export default function App() {
           user?: TelegramUser;
           sessionToken?: string;
           account?: TelegramAccountResponse;
+          missingChannels?: MandatoryChannelPublic[];
           kvConfigured?: boolean;
           isAdmin?: boolean;
           isManager?: boolean;
@@ -583,6 +604,7 @@ export default function App() {
               user: data.user,
               sessionToken: data.sessionToken,
               account: data.account,
+              missingChannels: data.missingChannels,
               kvConfigured: data.kvConfigured,
               isAdmin: data.isAdmin,
               isManager: data.isManager,
@@ -616,6 +638,25 @@ export default function App() {
     window.addEventListener('slaydcanva:subscription-required', onSubRequired);
     return () => window.removeEventListener('slaydcanva:subscription-required', onSubRequired);
   }, []);
+
+  useEffect(() => {
+    const staffCheck = isAdmin || isManager || staffRole === 'support';
+    if (!tgSessionToken || !telegramUser || staffCheck || impersonationRestore) return;
+    const refreshSub = () => {
+      if (document.visibilityState === 'hidden') return;
+      void checkTelegramSubscriptionStatus(tgSessionToken).then((res) => {
+        if (res.ok) {
+          setMissingSubChannels(res.subscribed ? [] : res.missingChannels);
+        }
+      });
+    };
+    window.addEventListener('focus', refreshSub);
+    document.addEventListener('visibilitychange', refreshSub);
+    return () => {
+      window.removeEventListener('focus', refreshSub);
+      document.removeEventListener('visibilitychange', refreshSub);
+    };
+  }, [tgSessionToken, telegramUser, isAdmin, isManager, staffRole, impersonationRestore]);
 
   const handleRecheckSubscription = useCallback(async () => {
     if (!tgSessionToken || checkingSub) return;
@@ -1534,13 +1575,16 @@ export default function App() {
   };
 
   const isStaffMember = isAdmin || isManager || staffRole === 'support';
+  const inDirectGameLink =
+    Boolean(initialGameCode) && (mobileTab === 'games' || desktopView === 'games');
   const telegramOnlyBlocked =
     !authBooting &&
     telegramConfigured &&
     (siteConfig.telegramOnlyMode ?? true) &&
     !inTelegramWebApp &&
     !isStaffMember &&
-    !impersonationRestore;
+    !impersonationRestore &&
+    !inDirectGameLink;
 
   if (telegramOnlyBlocked) {
     const botHandle = botUsername || 'SlaydCanvaBot';
@@ -1830,6 +1874,15 @@ export default function App() {
               onDeleteCloudProject={(id) => void handleDeleteCloudProject(id)}
             />
           )}
+          {mobileTab === 'games' && (
+            <div className="flex-1 flex flex-col min-h-0 overflow-y-auto">
+              <TeacherGameHub
+                onBack={() => setMobileTab('home')}
+                initialRoomCode={initialGameCode || undefined}
+                telegramUser={telegramUser}
+              />
+            </div>
+          )}
         </div>
       )}
 
@@ -1845,6 +1898,17 @@ export default function App() {
             telegramSessionToken={tgSessionToken}
             onRequestTopUp={() => setDesktopTopUpOpen(true)}
             onGenerated={handleAiGenerated}
+          />
+        </div>
+      )}
+
+      {/* Desktop Teacher Game Hub View */}
+      {desktopView === 'games' && (
+        <div className="hidden md:flex flex-1 flex-col min-h-0 overflow-y-auto">
+          <TeacherGameHub
+            onBack={() => setDesktopView('services')}
+            initialRoomCode={initialGameCode || undefined}
+            telegramUser={telegramUser}
           />
         </div>
       )}
@@ -2106,7 +2170,7 @@ export default function App() {
         </div>
       )}
 
-      {telegramUser && !isStaffMember && !impersonationRestore && missingSubChannels.length > 0 && (
+      {telegramUser && !isStaffMember && !impersonationRestore && !inDirectGameLink && missingSubChannels.length > 0 && (
         <div className="fixed inset-0 z-55 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white border border-zinc-200 rounded-2xl shadow-2xl overflow-hidden">
             <div className="bg-[#111113] text-white px-5 py-4 flex items-center gap-2.5">
@@ -2129,6 +2193,15 @@ export default function App() {
                     href={ch.inviteUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => {
+                      const webApp = (window as TelegramWebAppWindow).Telegram?.WebApp as
+                        | { openTelegramLink?: (url: string) => void }
+                        | undefined;
+                      if (webApp?.openTelegramLink && /^https?:\/\/t\.me\//i.test(ch.inviteUrl)) {
+                        e.preventDefault();
+                        webApp.openTelegramLink(ch.inviteUrl);
+                      }
+                    }}
                     className="flex items-center justify-between gap-3 p-3 rounded-xl border border-zinc-200 bg-zinc-50 hover:border-red-500 hover:bg-red-50/40 transition-colors"
                   >
                     <div className="min-w-0">
