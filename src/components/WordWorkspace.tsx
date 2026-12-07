@@ -44,8 +44,11 @@ export const WordWorkspace: React.FC<WordWorkspaceProps> = ({
   onCloseMobileSheet,
 }) => {
   const editorRef = useRef<HTMLDivElement>(null);
+  const mainContainerRef = useRef<HTMLElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const [showColorMenu, setShowColorMenu] = useState(false);
+  const [paperScale, setPaperScale] = useState(1);
+  const [paperHeight, setPaperHeight] = useState(1123);
 
   // Sync incoming reset/external HTML changes only if DOM differs significantly on mount/reset
   useEffect(() => {
@@ -54,6 +57,26 @@ export const WordWorkspace: React.FC<WordWorkspaceProps> = ({
       el.innerHTML = doc.html;
     }
   }, [doc.html]);
+
+  // Keep A4 794px standard width on mobile/Mini App by scaling the sheet proportionally
+  useEffect(() => {
+    const container = mainContainerRef.current;
+    const paper = paperRef.current;
+    if (!container || !paper) return;
+
+    const updateMetrics = () => {
+      const availW = container.clientWidth - 24;
+      const nextScale = availW > 0 ? Math.min(1, Math.max(0.32, availW / 794)) : 1;
+      setPaperScale(Number(nextScale.toFixed(4)));
+      setPaperHeight(Math.max(1123, paper.scrollHeight || 1123));
+    };
+
+    updateMetrics();
+    const ro = new ResizeObserver(updateMetrics);
+    ro.observe(container);
+    ro.observe(paper);
+    return () => ro.disconnect();
+  }, [paperRef, doc.html, doc.fontSize, doc.marginPreset]);
 
   const handleInput = () => {
     if (!editorRef.current) return;
@@ -134,7 +157,7 @@ export const WordWorkspace: React.FC<WordWorkspaceProps> = ({
 
   const paddingStyle =
     doc.marginPreset === 'gost_academic'
-      ? { top: 48, right: 48, bottom: 48, left: 72 }
+      ? { top: 72, right: 56, bottom: 72, left: 108 }
       : doc.marginPreset === 'narrow'
         ? { top: 40, right: 40, bottom: 40, left: 40 }
         : doc.marginPreset === 'wide'
@@ -437,29 +460,44 @@ export const WordWorkspace: React.FC<WordWorkspaceProps> = ({
           </div>
         </aside>
 
-        {/* Center A4 Paper Sheet */}
-        <main className="flex-1 overflow-y-auto bg-[#F1F3F5] py-4 px-3 md:py-8 md:px-6 flex justify-center items-start">
+        {/* Center A4 Paper Sheet (always exact 794px standard width, auto-scaled on phones) */}
+        <main
+          ref={mainContainerRef}
+          className="flex-1 overflow-y-auto overflow-x-hidden bg-[#F1F3F5] py-4 px-3 md:py-8 md:px-6 flex justify-center items-start"
+        >
           <div
-            ref={paperRef}
-            className="w-full max-w-[794px] md:w-[794px] min-h-[760px] md:min-h-[1123px] bg-white border border-slate-200/90 shadow-sm shrink-0 p-5 md:pt-(--word-pt) md:pr-(--word-pr) md:pb-(--word-pb) md:pl-(--word-pl)"
-            style={
-              {
-                '--word-pt': `${paddingStyle.top}px`,
-                '--word-pr': `${paddingStyle.right}px`,
-                '--word-pb': `${paddingStyle.bottom}px`,
-                '--word-pl': `${paddingStyle.left}px`,
-                fontFamily: doc.fontFamily,
-                fontSize: `${doc.fontSize}px`,
-              } as React.CSSProperties
-            }
+            style={{
+              width: `${Math.round(794 * paperScale)}px`,
+              height: paperScale < 1 ? `${Math.round(paperHeight * paperScale)}px` : undefined,
+              position: 'relative',
+              flexShrink: 0,
+            }}
           >
             <div
-              ref={editorRef}
-              contentEditable
-              suppressContentEditableWarning
-              onInput={handleInput}
-              className="word-editor-content min-h-[680px] md:min-h-[960px]"
-            />
+              ref={paperRef}
+              className="w-[794px] min-h-[1123px] bg-white border border-slate-200/90 shadow-sm box-border"
+              style={
+                {
+                  '--word-pt': `${paddingStyle.top}px`,
+                  '--word-pr': `${paddingStyle.right}px`,
+                  '--word-pb': `${paddingStyle.bottom}px`,
+                  '--word-pl': `${paddingStyle.left}px`,
+                  padding: `${paddingStyle.top}px ${paddingStyle.right}px ${paddingStyle.bottom}px ${paddingStyle.left}px`,
+                  fontFamily: doc.fontFamily,
+                  fontSize: `${doc.fontSize}px`,
+                  transform: paperScale < 1 ? `scale(${paperScale})` : undefined,
+                  transformOrigin: 'top left',
+                } as React.CSSProperties
+              }
+            >
+              <div
+                ref={editorRef}
+                contentEditable
+                suppressContentEditableWarning
+                onInput={handleInput}
+                className="word-editor-content min-h-[960px]"
+              />
+            </div>
           </div>
         </main>
       </div>

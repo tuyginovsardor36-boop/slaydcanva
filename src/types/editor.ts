@@ -1,13 +1,126 @@
 export type WorkspaceMode = 'pptx' | 'word' | 'pdf';
 
-export type MobileTab = 'home' | 'files' | 'editor' | 'topup' | 'balance' | 'profile';
+export type MobileTab = 'home' | 'files' | 'editor' | 'topup' | 'balance' | 'profile' | 'games';
 
-export type DesktopView = 'services' | 'editor';
+export type DesktopView = 'services' | 'editor' | 'games';
+
+export type TeacherGameMode = 'quiz' | 'jeopardy' | 'true_false' | 'treasure_bomb' | 'wheel';
+export type TeacherGameLanguage = 'uz' | 'en';
+export type OnlineGamePhase = 'lobby' | 'question' | 'chest_bonus' | 'wheel_spin' | 'reveal' | 'finished';
+
+export interface GameTeam {
+  id: string;
+  name: string;
+  color: string;
+  score: number;
+  correctAnswers: number;
+  wrongAnswers: number;
+  avatar?: string;
+}
+
+export interface GameQuestion {
+  id: string;
+  category: string;
+  question: string;
+  options: {
+    A: string;
+    B: string;
+    C?: string;
+    D?: string;
+  };
+  correctAnswer: string;
+  explanation?: string;
+  points: number;
+  penaltyPoints: number;
+  multiplier?: number; // e.g. 2 for 2x bonus round
+  timeLimitSeconds?: number;
+  tabooWords?: string[];
+  isAnswered?: boolean;
+  answeredByTeamId?: string;
+  isCorrect?: boolean;
+}
+
+export interface TeacherGamePreset {
+  id: string;
+  title: string;
+  subject: string;
+  gradeLevel: string;
+  language: TeacherGameLanguage;
+  gameMode: TeacherGameMode;
+  questions: GameQuestion[];
+}
+
+export interface OnlineGamePlayer {
+  id: string;
+  name: string;
+  teamId: string | null; // null if solo mode
+  score: number;
+  streak: number;
+  correctAnswers: number;
+  wrongAnswers: number;
+  connected: boolean;
+  joinedAt: number;
+  lastAnswer?: {
+    questionId: string;
+    answer: string;
+    isCorrect: boolean;
+    deltaPoints: number;
+    speedBonus: number;
+    answeredAt: number;
+  };
+}
+
+export interface OnlineChestOption {
+  index: number;
+  opened: boolean;
+  openedByPlayerId?: string;
+  openedByName?: string;
+  rewardType: 'plus' | 'minus' | 'double' | 'bomb';
+  delta: number;
+  label: string;
+}
+
+export interface OnlineWheelResult {
+  spinning: boolean;
+  rotation: number;
+  label: string;
+  delta: number;
+  type: 'plus' | 'minus' | 'double' | 'steal' | 'question';
+  targetTeamId?: string;
+  targetPlayerId?: string;
+}
+
+export interface OnlineGameRoom {
+  roomCode: string;
+  hostId: string;
+  hostName: string;
+  title: string;
+  subject: string;
+  language: TeacherGameLanguage;
+  gameMode: TeacherGameMode;
+  isTeamMode: boolean;
+  teams: GameTeam[];
+  players: OnlineGamePlayer[];
+  questions: GameQuestion[];
+  phase: OnlineGamePhase;
+  currentQuestionIndex: number;
+  currentQuestionId: string | null;
+  questionStartedAt: number | null;
+  questionEndsAt: number | null;
+  activeTurnTeamId: string | null;
+  chests: OnlineChestOption[];
+  chestPickerPlayerId: string | null;
+  wheelState: OnlineWheelResult | null;
+  lastEventMessage: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
 
 export type AiServiceId =
   | 'academic_wave_pptx'
   | 'white_card_pptx'
   | 'ai_canvas_design'
+  | 'teacher_lesson_pack'
   | 'independent_work_word'
   | 'course_work_word'
   | 'essay_article_word'
@@ -145,6 +258,7 @@ export interface AppPricingSettings {
     academic_wave_pptx: ServicePricingConfig;
     white_card_pptx: ServicePricingConfig;
     ai_canvas_design: ServicePricingConfig;
+    teacher_lesson_pack?: ServicePricingConfig;
     independent_work_word: ServicePricingConfig;
     course_work_word: ServicePricingConfig;
     essay_article_word: ServicePricingConfig;
@@ -185,6 +299,25 @@ export interface AdminOverviewStats {
   unresolvedSecurityLogs?: number;
   todayRevenue?: number;
   todayNewUsers?: number;
+  tolovgoRevenue?: number;
+  manualRevenue?: number;
+  manualRevenueCount?: number;
+  todayManualRevenue?: number;
+}
+
+export interface ManualRevenueRow {
+  id: string;
+  orderId: string;
+  telegramId?: string;
+  payerLabel?: string;
+  firstName?: string;
+  username?: string;
+  amount: number;
+  method: string;
+  note: string;
+  addedBy: string;
+  balanceCredited: boolean;
+  createdAt: number;
 }
 
 export interface AdminUserRow {
@@ -348,6 +481,11 @@ export interface AdminAnalyticsPayload {
     repeatOrderRate: number;
     averageOrderValue: number;
   };
+  manualRevenueBreakdown?: {
+    totalAmount: number;
+    totalCount: number;
+    todayAmount: number;
+  };
 }
 
 export interface AdminUserDetailPayload {
@@ -472,6 +610,12 @@ export interface ProjectSummary {
   pptxCount: number;
   pdfCount: number;
   updatedAt: number;
+}
+
+export interface AdminProjectRow extends ProjectSummary {
+  telegramId: string;
+  userFirstName?: string;
+  userUsername?: string;
 }
 
 export interface CloudProjectData {

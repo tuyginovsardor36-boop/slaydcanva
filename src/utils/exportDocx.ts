@@ -48,6 +48,20 @@ function getAlignment(el: HTMLElement): (typeof AlignmentType)[keyof typeof Alig
   return AlignmentType.LEFT;
 }
 
+function parseStyleFontSizePt(rawSize: string): number | undefined {
+  if (!rawSize) return undefined;
+  const s = rawSize.trim().toLowerCase();
+  if (s.endsWith('pt')) {
+    const val = parseFloat(s);
+    return Number.isFinite(val) && val > 0 ? Math.round(val) : undefined;
+  }
+  if (s.endsWith('px')) {
+    const val = parseFloat(s);
+    return Number.isFinite(val) && val > 0 ? Math.round(val * 0.75) : undefined;
+  }
+  return undefined;
+}
+
 function collectRuns(node: Node, style: TextStyle, defaultFont: string, defaultSizePt: number): TextRun[] {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node.textContent || '';
@@ -92,6 +106,10 @@ function collectRuns(node: Node, style: TextStyle, defaultFont: string, defaultS
       const hex = rgbToHex(el.style.color);
       if (hex) nextStyle.color = hex;
     }
+    if (el.style.fontSize) {
+      const pt = parseStyleFontSizePt(el.style.fontSize);
+      if (pt) nextStyle.size = pt;
+    }
   }
 
   if (tag === 'font') {
@@ -109,17 +127,49 @@ function collectRuns(node: Node, style: TextStyle, defaultFont: string, defaultS
   return runs;
 }
 
+async function resolveImageToDataUrl(src: string): Promise<string | null> {
+  if (src.startsWith('data:image')) return src;
+  if (!/^https?:\/\//i.test(src)) return null;
+
+  const tryFetchAsDataUrl = async (targetUrl: string): Promise<string | null> => {
+    const res = await fetch(targetUrl);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (!blob.type.startsWith('image/')) return null;
+    return await new Promise<string | null>((resolve) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(blob);
+    });
+  };
+
+  try {
+    const proxied = await tryFetchAsDataUrl(`/api/proxy-image?url=${encodeURIComponent(src)}`);
+    if (proxied) return proxied;
+  } catch {
+    // Fall through to direct fetch
+  }
+
+  try {
+    return await tryFetchAsDataUrl(src);
+  } catch {
+    return null;
+  }
+}
+
 async function loadDocxImage(
   src: string
 ): Promise<{ data: Uint8Array; type: 'png' | 'jpg' | 'gif'; width: number; height: number } | null> {
   try {
-    if (!src.startsWith('data:image')) return null;
+    const resolvedDataUrl = await resolveImageToDataUrl(src);
+    if (!resolvedDataUrl || !resolvedDataUrl.startsWith('data:image')) return null;
 
     const img = new Image();
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = reject;
-      img.src = src;
+      img.src = resolvedDataUrl;
     });
 
     const natW = img.naturalWidth || 800;
@@ -130,7 +180,7 @@ async function loadDocxImage(
     const width = Math.max(120, Math.round(natW * scale));
     const height = Math.max(80, Math.round(natH * scale));
 
-    const [meta, base64] = src.split(',');
+    const [meta, base64] = resolvedDataUrl.split(',');
     if (!base64) return null;
 
     const isSupportedDirect =
@@ -176,8 +226,11 @@ export async function exportToDocx(
   const root = parsed.body.firstElementChild as HTMLElement | null;
 
   const fontMeta = FONT_OPTIONS.find((f) => f.value === docData.fontFamily);
-  const defaultFont = fontMeta ? fontMeta.exportFont : 'Arial';
-  const baseSizePt = Math.max(10, Math.round(docData.fontSize * 0.75));
+  const defaultFont = fontMeta ? fontMeta.exportFont : 'Times New Roman';
+  const baseSizePt =
+    docData.marginPreset === 'gost_academic' && docData.fontSize >= 16
+      ? 14
+      : Math.max(10, Math.round(docData.fontSize * 0.75));
 
   const children: Array<Paragraph | Table> = [];
   let pendingPageBreak = false;
@@ -188,8 +241,55 @@ export async function exportToDocx(
     return val;
   };
 
-  const processElement = async (el: HTMLElement, inTitul = false): Promise<void> => {
+  const processElement = async (
+    el: HTMLElement,
+    inTitul = false,
+    inSignoff = false
+  ): Promise<void> => {
     const tag = el.tagName.toLowerCase();
+
+    if (tag === 'figure' && el.classList.contains('doc-figure')) {
+      const img = el.querySelector('img');
+      const src = img?.getAttribute('src');
+      const imgData = src ? await loadDocxImage(src) : null;
+      if (!imgData) {
+        // Do not emit an orphan caption if the image could not be fetched
+        return;
+      }
+      children.push(
+        new Paragraph({
+          pageBreakBefore: consumePageBreak(),
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 140, after: 80 },
+          children: [
+            new ImageRun({
+              data: imgData.data,
+              transformation: { width: imgData.width, height: imgData.height },
+              type: imgData.type,
+            }),
+          ],
+        })
+      );
+      const captionEl = el.querySelector('.doc-figure-caption') as HTMLElement | null;
+      if (captionEl) {
+        const capRuns = collectRuns(
+          captionEl,
+          { italic: true, size: 11, color: '475569' },
+          defaultFont,
+          11
+        );
+        if (capRuns.length > 0) {
+          children.push(
+            new Paragraph({
+              alignment: AlignmentType.CENTER,
+              spacing: { after: 140 },
+              children: capRuns,
+            })
+          );
+        }
+      }
+      return;
+    }
 
     if (
       tag === 'div' ||
@@ -201,6 +301,7 @@ export async function exportToDocx(
       tag === 'figcaption'
     ) {
       const nextInTitul = inTitul || el.classList.contains('doc-titul-page');
+      const nextInSignoff = inSignoff || el.classList.contains('doc-titul-signoff');
       const isTitulTop = el.classList.contains('doc-titul-top');
       const isTitulCenter = el.classList.contains('doc-titul-center');
 
@@ -211,20 +312,20 @@ export async function exportToDocx(
             children.push(
               new Paragraph({
                 pageBreakBefore: consumePageBreak(),
-                spacing: { after: 140 },
+                spacing: { after: 120 },
                 children: [new TextRun({ text, font: defaultFont, size: baseSizePt * 2 })],
               })
             );
           }
         } else if (child.nodeType === Node.ELEMENT_NODE) {
-          await processElement(child as HTMLElement, nextInTitul);
+          await processElement(child as HTMLElement, nextInTitul, nextInSignoff);
         }
       }
 
       if (isTitulTop) {
-        children.push(new Paragraph({ text: '', spacing: { before: 1400, after: 400 } }));
+        children.push(new Paragraph({ text: '', spacing: { before: 800, after: 120 } }));
       } else if (isTitulCenter) {
-        children.push(new Paragraph({ text: '', spacing: { before: 1800, after: 400 } }));
+        children.push(new Paragraph({ text: '', spacing: { before: 1000, after: 120 } }));
       }
       return;
     }
@@ -369,22 +470,32 @@ export async function exportToDocx(
     const imgs = el.querySelectorAll('img');
     if (imgs.length > 0 && (el.textContent || '').trim() === '') {
       for (const img of Array.from(imgs)) {
-        await processElement(img as HTMLElement, inTitul);
+        await processElement(img as HTMLElement, inTitul, inSignoff);
       }
       return;
     }
 
     const isAcademicDoc = docData.marginPreset === 'gost_academic';
     const hasIndent = Boolean(el.style?.textIndent && el.style.textIndent !== '0' && el.style.textIndent !== '0px');
-    const runs = collectRuns(el, {}, defaultFont, baseSizePt);
+    const inlinePt = el.style?.fontSize ? parseStyleFontSizePt(el.style.fontSize) : undefined;
+    const runs = collectRuns(
+      el,
+      inlinePt ? { size: inlinePt } : {},
+      defaultFont,
+      inlinePt || baseSizePt
+    );
     children.push(
       new Paragraph({
         pageBreakBefore: consumePageBreak(),
-        alignment: getAlignment(el),
-        indent: hasIndent ? { firstLine: 709 } : undefined,
+        alignment: inSignoff ? AlignmentType.LEFT : getAlignment(el),
+        indent: inSignoff
+          ? { left: 4500 }
+          : hasIndent
+            ? { firstLine: 709 }
+            : undefined,
         spacing: {
-          after: isAcademicDoc ? (inTitul ? 80 : 100) : 140,
-          line: isAcademicDoc ? (inTitul ? 300 : 360) : undefined,
+          after: isAcademicDoc ? (inTitul ? 70 : 100) : 140,
+          line: isAcademicDoc ? (inTitul ? 280 : 360) : undefined,
         },
         children: runs.length ? runs : [new TextRun('')],
       })
@@ -405,7 +516,7 @@ export async function exportToDocx(
           );
         }
       } else if (node.nodeType === Node.ELEMENT_NODE) {
-        await processElement(node as HTMLElement, false);
+        await processElement(node as HTMLElement, false, false);
       }
     }
   }
@@ -416,7 +527,7 @@ export async function exportToDocx(
 
   const pageMargin =
     docData.marginPreset === 'gost_academic'
-      ? { top: 1134, bottom: 1134, left: 1701, right: 1134 } // O'zDST: 3cm left, 2cm top/right/bottom
+      ? { top: 1134, bottom: 1134, left: 1701, right: 850 } // O'zDST: 3cm left, 2cm top/bottom, 1.5cm right
       : docData.marginPreset === 'narrow'
         ? { top: 720, bottom: 720, left: 720, right: 720 }
         : docData.marginPreset === 'wide'
@@ -428,6 +539,10 @@ export async function exportToDocx(
       {
         properties: {
           page: {
+            size: {
+              width: 11906, // Standard A4 210mm
+              height: 16838, // Standard A4 297mm
+            },
             margin: pageMargin,
           },
         },

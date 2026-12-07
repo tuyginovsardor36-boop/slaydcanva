@@ -554,7 +554,7 @@ export const AdminCoordinateStats: React.FC<AdminCoordinateStatsProps> = ({
         <CoordinatePlotCard
           numberBadge="#01"
           title="Kunlik Tushum vs AI Sarfi"
-          subtitle="TolovGo kirimi va AI xizmatlar sarfi"
+          subtitle="TolovGo + Karta daromadi va AI xizmatlar sarfi"
           xAxisLabel="Sana"
           yAxisLabel="so'm"
           points={p1RevenueVsSpent}
@@ -664,8 +664,8 @@ export const AdminCoordinateStats: React.FC<AdminCoordinateStatsProps> = ({
         />
         <CoordinatePlotCard
           numberBadge="#11"
-          title="TolovGo To‘lov Usullari"
-          subtitle="Click, Payme, Uzum va sinov to'lovlari"
+          title="To‘lov Usullari (TolovGo va Karta)"
+          subtitle="TolovGo, Click, Payme, Karta o'tkazma va Naqd"
           xAxisLabel="Usul"
           yAxisLabel="so'm"
           points={p11Methods}

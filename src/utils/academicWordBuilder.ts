@@ -60,7 +60,7 @@ function renderTopicFigure(src: string, figNumber: number, captionText: string):
   return [
     `<figure class="doc-figure" style="margin:14pt 0 14pt 0;text-align:center;">`,
     `<p style="text-align:center;margin:0 0 6pt 0;"><img src="${src}" alt="${safeCaption}" style="max-width:86%;max-height:280px;width:auto;height:auto;display:inline-block;border-radius:4px;" /></p>`,
-    `<p style="text-align:center;font-style:italic;font-size:11pt;color:#475569;margin:0;">${figNumber}-rasm. ${safeCaption}</p>`,
+    `<p class="doc-figure-caption" style="text-align:center;font-style:italic;font-size:11pt;color:#475569;margin:0;">${figNumber}-rasm. ${safeCaption}</p>`,
     `</figure>`,
   ].join('');
 }
@@ -85,8 +85,8 @@ export function buildAcademicWordDocument(
   const subject = (meta.subject || '').trim();
   const course = (meta.course || '').trim();
   const groupName = (meta.groupName || '').trim();
-  const authorName = (meta.authorName || '__________________').trim();
-  const teacher = (meta.teacher || '__________________').trim();
+  const authorName = (meta.authorName || '____________________').trim();
+  const teacher = (meta.teacher || '____________________').trim();
   const city = (meta.city || 'Toshkent').trim();
   const academicYear = (meta.academicYear || '2025–2026').trim();
 
@@ -151,50 +151,47 @@ export function buildAcademicWordDocument(
     }
     parts.push('<hr />');
   } else {
-    // Formal Uzbekistan OTM Full-Page Titul Varag'i (Mustaqil ish / Kurs ishi)
+    // Formal Uzbekistan OTM Standard A4 Full-Width Titul Varag'i (Mustaqil ish / Kurs ishi)
     const isFramed = style === 'framed_academic';
     const isModern = style === 'modern_university';
     const accentHex = isModern ? '#1E3A8A' : '#0F172A';
 
     const titulTop: string[] = [];
-    if (isFramed) {
-      titulTop.push('<hr />');
-    }
     titulTop.push(
-      `<p style="text-align:center;font-weight:bold;line-height:1.4;margin:0 0 6pt 0;color:${accentHex};">${escapeHtml(ministry)}</p>`
+      `<p style="text-align:center;font-weight:bold;font-size:14pt;line-height:1.4;margin:0 0 6pt 0;color:${accentHex};">${escapeHtml(ministry)}</p>`
     );
     titulTop.push(
-      `<p style="text-align:center;font-weight:bold;line-height:1.4;margin:0 0 10pt 0;color:${accentHex};">${escapeHtml(institution.toUpperCase())}</p>`
+      `<p style="text-align:center;font-weight:bold;font-size:14pt;line-height:1.4;margin:0 0 12pt 0;color:${accentHex};">${escapeHtml(institution.toUpperCase())}</p>`
     );
     if (faculty) {
       titulTop.push(
-        `<p style="text-align:center;line-height:1.4;margin:0 0 4pt 0;"><strong>Fakultet:</strong> ${escapeHtml(faculty)}</p>`
+        `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 4pt 0;"><strong>Fakultet:</strong> ${escapeHtml(faculty)}</p>`
       );
     }
     if (department) {
       titulTop.push(
-        `<p style="text-align:center;line-height:1.4;margin:0 0 4pt 0;"><strong>Kafedra:</strong> ${escapeHtml(department)}</p>`
+        `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 4pt 0;"><strong>Kafedra:</strong> ${escapeHtml(department)}</p>`
       );
     }
     if (subject) {
       titulTop.push(
-        `<p style="text-align:center;line-height:1.4;margin:0 0 8pt 0;"><strong>Fan:</strong> ${escapeHtml(subject)}</p>`
+        `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 8pt 0;"><strong>Fan:</strong> ${escapeHtml(subject)}</p>`
       );
     }
 
     const titulCenter: string[] = [];
     titulCenter.push(
-      `<h1 style="text-align:center;font-weight:bold;font-size:26pt;color:${accentHex};letter-spacing:2px;margin:0 0 14pt 0;">${escapeHtml(workTypeTitle)}</h1>`
+      `<h1 style="text-align:center;font-weight:bold;font-size:26pt;color:${accentHex};letter-spacing:2px;margin:0 0 16pt 0;">${escapeHtml(workTypeTitle)}</h1>`
     );
     titulCenter.push(
-      `<p style="text-align:center;font-weight:bold;font-size:15pt;line-height:1.4;margin:0 0 8pt 0;">Mavzu: ${escapeHtml(docTitle)}</p>`
+      `<p style="text-align:center;font-weight:bold;font-size:15pt;line-height:1.45;margin:0 0 8pt 0;">Mavzu: ${escapeHtml(docTitle)}</p>`
     );
     if (data.subtitle) {
       titulCenter.push(
-        `<p style="text-align:center;font-style:italic;color:#334155;margin:0 0 36pt 0;">${escapeHtml(data.subtitle)}</p>`
+        `<p style="text-align:center;font-style:italic;font-size:12pt;color:#334155;margin:0 0 32pt 0;">${escapeHtml(data.subtitle)}</p>`
       );
     } else {
-      titulCenter.push('<p style="margin:0 0 36pt 0;">&nbsp;</p>');
+      titulCenter.push('<p style="margin:0 0 32pt 0;">&nbsp;</p>');
     }
 
     const rightBlockLines: string[] = [];
@@ -209,69 +206,73 @@ export function buildAcademicWordDocument(
       `<strong>${isCourseWork ? 'Ilmiy rahbar' : 'Tekshiruvchi'}:</strong> ${escapeHtml(teacher)}`
     );
 
-    rightBlockLines.forEach((line) => {
-      titulCenter.push(
-        `<p style="text-align:right;line-height:1.55;margin:0 0 5pt 0;">${line}</p>`
-      );
-    });
+    const signoffHtml =
+      `<div class="doc-titul-signoff" style="width:52%;margin-left:48%;text-align:left;">` +
+      rightBlockLines
+        .map(
+          (line) =>
+            `<p style="text-align:left;font-size:13pt;line-height:1.55;margin:0 0 5pt 0;">${line}</p>`
+        )
+        .join('') +
+      `</div>`;
+    titulCenter.push(signoffHtml);
 
     const titulBottom: string[] = [];
     titulBottom.push(
-      `<p style="text-align:center;font-weight:bold;margin:0 0 4pt 0;">${escapeHtml(city)} – ${escapeHtml(academicYear)}</p>`
+      `<p style="text-align:center;font-weight:bold;font-size:14pt;margin:0 0 4pt 0;">${escapeHtml(city)} – ${escapeHtml(academicYear)}</p>`
     );
-    if (isFramed) {
-      titulBottom.push('<hr />');
-    }
 
     parts.push(
-      `<div class="doc-titul-page" style="min-height:1015px;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;">` +
+      `<div class="doc-titul-page${isFramed ? ' doc-titul-framed' : ''}" style="width:100%;min-height:970px;display:flex;flex-direction:column;justify-content:space-between;box-sizing:border-box;">` +
         `<div class="doc-titul-top">${titulTop.join('')}</div>` +
-        `<div class="doc-titul-center" style="margin:auto 0;padding:24px 0;">${titulCenter.join('')}</div>` +
+        `<div class="doc-titul-center" style="margin:auto 0;padding:20px 0;">${titulCenter.join('')}</div>` +
         `<div class="doc-titul-bottom">${titulBottom.join('')}</div>` +
       `</div>`
     );
 
-    // Hard page break after Titul page
+    // Clean Page Break after Titul page
     parts.push('<hr class="doc-page-break" />');
 
-    // REJA / MUNDARIJA (dedicated page)
+    // REJA / MUNDARIJA (dedicated page — synced strictly to actual chapters!)
     const tocLines: string[] = [];
-    tocLines.push('<h2 style="text-align:center;margin:0 0 16pt 0;">MUNDARIJA</h2>');
-    tocLines.push('<p style="text-align:left;line-height:1.65;margin:0 0 6pt 0;"><strong>KIRISH</strong></p>');
-    const outline = Array.isArray(data.planOutline) ? data.planOutline : [];
-    if (outline.length > 0) {
-      outline.forEach((item) => {
-        const prefix = item.code ? `${escapeHtml(item.code)} ` : '';
+    const actualChapters = Array.isArray(data.chapters) ? data.chapters : [];
+    tocLines.push('<h2 style="text-align:center;margin:0 0 18pt 0;">MUNDARIJA</h2>');
+    tocLines.push('<p style="text-align:left;line-height:1.7;margin:0 0 6pt 0;"><strong>KIRISH</strong></p>');
+    if (actualChapters.length > 0) {
+      actualChapters.forEach((ch, idx) => {
+        const chCode = ch.code || `${idx + 1}-BOB.`;
         tocLines.push(
-          `<p style="text-align:left;line-height:1.65;margin:0 0 6pt 0;">${prefix}${escapeHtml(item.title)}</p>`
-        );
-      });
-    } else if (Array.isArray(data.chapters)) {
-      data.chapters.forEach((ch, idx) => {
-        const chCode = ch.code || `${idx + 1}-bob.`;
-        tocLines.push(
-          `<p style="text-align:left;line-height:1.65;margin:6pt 0 3pt 0;"><strong>${escapeHtml(chCode)} ${escapeHtml(ch.title)}</strong></p>`
+          `<p style="text-align:left;line-height:1.7;margin:8pt 0 4pt 0;"><strong>${escapeHtml(chCode)} ${escapeHtml(ch.title)}</strong></p>`
         );
         (ch.sections || []).forEach((sec, sIdx) => {
           const secCode = sec.code || `${idx + 1}.${sIdx + 1}.`;
           tocLines.push(
-            `<p style="text-align:left;line-height:1.65;margin:0 0 3pt 18pt;">${escapeHtml(secCode)} ${escapeHtml(sec.title)}</p>`
+            `<p style="text-align:left;line-height:1.65;margin:0 0 4pt 20pt;">${escapeHtml(secCode)} ${escapeHtml(sec.title)}</p>`
           );
         });
       });
+    } else if (Array.isArray(data.planOutline) && data.planOutline.length > 0) {
+      data.planOutline.forEach((item) => {
+        const codeStr = (item.code || '').trim();
+        const isChapterRow = /bob|qism/i.test(codeStr) || /^[IVX]+\.?$/i.test(codeStr);
+        const prefix = codeStr ? `${escapeHtml(codeStr)} ` : '';
+        tocLines.push(
+          `<p style="text-align:left;line-height:1.65;margin:${isChapterRow ? '8pt 0 4pt 0' : '0 0 4pt 20pt'};">${isChapterRow ? `<strong>${prefix}${escapeHtml(item.title)}</strong>` : `${prefix}${escapeHtml(item.title)}`}</p>`
+        );
+      });
     }
-    tocLines.push('<p style="text-align:left;line-height:1.65;margin:6pt 0 6pt 0;"><strong>XULOSA</strong></p>');
+    tocLines.push('<p style="text-align:left;line-height:1.7;margin:8pt 0 6pt 0;"><strong>XULOSA</strong></p>');
     tocLines.push(
-      '<p style="text-align:left;line-height:1.65;margin:0 0 8pt 0;"><strong>FOYDALANILGAN ADABIYOTLAR RO\'YXATI</strong></p>'
+      '<p style="text-align:left;line-height:1.7;margin:0 0 8pt 0;"><strong>FOYDALANILGAN ADABIYOTLAR RO\'YXATI</strong></p>'
     );
 
-    parts.push(`<div class="doc-toc-page" style="min-height:920px;box-sizing:border-box;">${tocLines.join('')}</div>`);
+    parts.push(`<div class="doc-toc-page" style="width:100%;min-height:920px;box-sizing:border-box;">${tocLines.join('')}</div>`);
     parts.push('<hr class="doc-page-break" />');
   }
 
   // KIRISH
   const intro = data.introduction || {};
-  parts.push('<h2 style="text-align:center;margin:0 0 10pt 0;">KIRISH</h2>');
+  parts.push('<h2 style="text-align:center;margin:0 0 12pt 0;">KIRISH</h2>');
   if (intro.relevance) {
     parts.push(renderIndentedParagraph(`Mavzuning dolzarbligi. ${intro.relevance}`));
   }
@@ -294,15 +295,14 @@ export function buildAcademicWordDocument(
     parts.push('</ul>');
   }
   if (intro.object || intro.subjectMatter || intro.methods) {
-    const methodLine = [
-      intro.object ? `Tadqiqot obyekti: ${intro.object}` : '',
-      intro.subjectMatter ? `Tadqiqot predmeti: ${intro.subjectMatter}` : '',
-      intro.methods ? `Tadqiqot metodlari: ${intro.methods}` : '',
-    ]
-      .filter(Boolean)
-      .join(' ');
-    if (methodLine) {
-      parts.push(renderIndentedParagraph(methodLine));
+    if (intro.object) {
+      parts.push(renderIndentedParagraph(`Tadqiqot obyekti. ${intro.object}`));
+    }
+    if (intro.subjectMatter) {
+      parts.push(renderIndentedParagraph(`Tadqiqot predmeti. ${intro.subjectMatter}`));
+    }
+    if (intro.methods) {
+      parts.push(renderIndentedParagraph(`Tadqiqot metodlari. ${intro.methods}`));
     }
   }
 
@@ -313,12 +313,12 @@ export function buildAcademicWordDocument(
   chapters.forEach((chapter, cIdx) => {
     const chapterHeading = `${chapter.code ? `${chapter.code}. ` : `${cIdx + 1}-BOB. `}${chapter.title}`;
     parts.push(
-      `<h2 style="text-align:center;margin:16pt 0 10pt 0;">${escapeHtml(chapterHeading.toUpperCase())}</h2>`
+      `<h2 style="text-align:center;margin:18pt 0 10pt 0;">${escapeHtml(chapterHeading.toUpperCase())}</h2>`
     );
     const sections = Array.isArray(chapter.sections) ? chapter.sections : [];
     sections.forEach((sec, sIdx) => {
       const secHeading = `${sec.code ? `${sec.code}. ` : `${cIdx + 1}.${sIdx + 1}. `}${sec.title}`;
-      parts.push(`<h3 style="text-align:left;margin:12pt 0 8pt 0;">${escapeHtml(secHeading)}</h3>`);
+      parts.push(`<h3 style="text-align:left;margin:14pt 0 8pt 0;">${escapeHtml(secHeading)}</h3>`);
       (sec.paragraphs || []).forEach((p) => {
         if (p && p.trim()) {
           parts.push(renderIndentedParagraph(p));
@@ -345,7 +345,7 @@ export function buildAcademicWordDocument(
   if (tbl && Array.isArray(tbl.headers) && tbl.headers.length > 0 && Array.isArray(tbl.rows) && tbl.rows.length > 0) {
     if (tbl.caption) {
       parts.push(
-        `<p style="text-align:right;font-style:italic;margin:10pt 0 4pt 0;">${escapeHtml(tbl.caption)}</p>`
+        `<p style="text-align:right;font-style:italic;margin:12pt 0 4pt 0;">${escapeHtml(tbl.caption)}</p>`
       );
     }
     parts.push('<table><thead><tr>');
@@ -399,7 +399,7 @@ export function buildAcademicWordDocument(
     wordDoc: {
       html: parts.join('\n'),
       fontFamily: 'Times New Roman, Times, serif',
-      fontSize: 16,
+      fontSize: 18,
       marginPreset: 'gost_academic',
     },
   };

@@ -23,6 +23,7 @@ import {
   LayoutDashboard,
   Loader2,
   Lock,
+  LogIn,
   Megaphone,
   MessageSquare,
   Plus,
@@ -52,6 +53,7 @@ import {
   AdminAuditRow,
   AdminOrderRow,
   AdminOverviewStats,
+  AdminProjectRow,
   AdminUserDetailPayload,
   AdminUserRow,
   AppPricingSettings,
@@ -59,11 +61,13 @@ import {
   BackupAiProviderType,
   BalanceTransaction,
   BroadcastLogRow,
+  CloudProjectData,
   CrmEventRow,
   InboxMessageRow,
   ManagerPermission,
   ManagerRecord,
   MandatoryChannelRecord,
+  ManualRevenueRow,
   PromoCodeRow,
   SecurityLogRow,
   SecurityScanReport,
@@ -92,7 +96,11 @@ import {
   adminGetStatus,
   adminGetSupportThread,
   adminGetUserDetail,
+  adminGetUserProject,
+  adminImpersonateUser,
   adminListAiProviders,
+  adminListAllFiles,
+  adminListAllProjects,
   adminListAuditLogs,
   adminListBroadcasts,
   adminListCrmEvents,
@@ -104,6 +112,8 @@ import {
   adminListSupportTickets,
   adminListSystemApiKeys,
   adminListUsers,
+  adminAddManualRevenue,
+  adminDeleteManualRevenue,
   adminLogin,
   adminLogout,
   adminMarkCrmEventsRead,
@@ -116,7 +126,9 @@ import {
   adminSaveSystemApiKey,
   adminSendBroadcast,
   adminSendDirectMessage,
+  adminSendProjectBlobToUserTelegram,
   adminSendTestTelegramAlert,
+  adminSendUserFileToTelegram,
   adminSetupPassword,
   adminSetupTelegramWebhook,
   adminSetUserBanned,
@@ -130,8 +142,11 @@ import {
   adminUpsertPromo,
   adminVerifyOrder,
   adminFetchFileBlob,
-  adminListAllFiles,
+  TelegramAccountResponse,
 } from '../utils/telegramClient';
+import { exportToDocx } from '../utils/exportDocx';
+import { exportCanvasPagesToPdf } from '../utils/exportPdf';
+import { exportToPptx } from '../utils/exportPptx';
 import { triggerSafeFileDownload } from '../utils/safeDownload';
 import { AdminCoordinateStats } from './AdminCoordinateStats';
 
@@ -157,6 +172,11 @@ interface AdminDashboardProps {
   onPricingUpdated: (pricing: AppPricingSettings) => void;
   onTolovgoModeUpdated: (mode: TolovgoPaymentMode) => void;
   onSiteConfigUpdated?: (cfg: SiteConfigSettings) => void;
+  onImpersonateUser?: (payload: {
+    user: TelegramUser;
+    sessionToken: string;
+    account?: TelegramAccountResponse;
+  }) => void;
   onNotify: (type: 'ok' | 'err', text: string) => void;
   onClose: () => void;
 }
@@ -231,6 +251,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onPricingUpdated,
   onTolovgoModeUpdated,
   onSiteConfigUpdated,
+  onImpersonateUser,
   onNotify,
   onClose,
 }) => {
@@ -267,6 +288,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     unreadCrmEvents: 0,
     todayRevenue: 0,
     todayNewUsers: 0,
+    tolovgoRevenue: 0,
+    manualRevenue: 0,
+    manualRevenueCount: 0,
+    todayManualRevenue: 0,
   });
   const [analyticsDays, setAnalyticsDays] = useState<7 | 14 | 30>(14);
   const [analytics, setAnalytics] = useState<AdminAnalyticsPayload | null>(null);
@@ -280,20 +305,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const [selectedAdminTx, setSelectedAdminTx] = useState<BalanceTransaction | null>(null);
 
-  // All Files & Downloads
+  // All Files, Saved Projects & Downloads
   const [allFiles, setAllFiles] = useState<UserFileRecord[]>([]);
+  const [allAdminProjects, setAllAdminProjects] = useState<AdminProjectRow[]>([]);
   const [filesLoading, setFilesLoading] = useState(false);
   const [fileSearch, setFileSearch] = useState('');
   const [fileFormatFilter, setFileFormatFilter] = useState('');
   const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
+  const [sendingBotFileId, setSendingBotFileId] = useState<string | null>(null);
+  const [downloadingProjectId, setDownloadingProjectId] = useState<string | null>(null);
+  const [sendingBotProjectId, setSendingBotProjectId] = useState<string | null>(null);
+  const [previewingProjectId, setPreviewingProjectId] = useState<string | null>(null);
+  const [previewProjectData, setPreviewProjectData] = useState<CloudProjectData | null>(null);
+  const [previewProjectOwnerId, setPreviewProjectOwnerId] = useState<string | null>(null);
+  const [impersonatingUserId, setImpersonatingUserId] = useState<string | null>(null);
 
   const loadAdminFiles = useCallback(async () => {
     if (!adminToken) return;
     setFilesLoading(true);
     try {
-      const res = await adminListAllFiles(telegramSessionToken, adminToken, fileSearch, fileFormatFilter);
-      if (res.ok && Array.isArray(res.files)) {
-        setAllFiles(res.files);
+      const modeFilter =
+        fileFormatFilter === 'docx'
+          ? 'word'
+          : fileFormatFilter === 'pptx' || fileFormatFilter === 'pdf'
+            ? fileFormatFilter
+            : 'all';
+      const [fileRes, projRes] = await Promise.all([
+        adminListAllFiles(telegramSessionToken, adminToken, fileSearch, fileFormatFilter),
+        adminListAllProjects(telegramSessionToken, adminToken, fileSearch, modeFilter),
+      ]);
+      if (fileRes.ok && Array.isArray(fileRes.files)) {
+        setAllFiles(fileRes.files);
+      }
+      if (projRes.ok && Array.isArray(projRes.projects)) {
+        setAllAdminProjects(projRes.projects);
       }
     } finally {
       setFilesLoading(false);
@@ -324,6 +369,177 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
+  const exportCloudProjectForAdmin = async (
+    proj: CloudProjectData,
+    fallbackTitle?: string,
+    download = true
+  ) => {
+    const docName = proj.title || fallbackTitle || 'SlaydCanva';
+    if (proj.mode === 'word') {
+      return exportToDocx(proj.wordDoc, docName, { download });
+    }
+    if (proj.mode === 'pdf') {
+      return exportCanvasPagesToPdf(
+        proj.pdfPages,
+        docName,
+        'pdf',
+        proj.pdfOrientation || 'portrait',
+        { download }
+      );
+    }
+    return exportToPptx(proj.pptxPages, docName, { download });
+  };
+
+  const handleAdminDownloadProject = async (
+    telegramId: string,
+    projectId: string,
+    fallbackTitle?: string
+  ) => {
+    if (!adminToken || downloadingProjectId) return;
+    setDownloadingProjectId(projectId);
+    try {
+      const res = await adminGetUserProject(telegramId, projectId, telegramSessionToken, adminToken);
+      if (!res.ok || !res.project) {
+        onNotify('err', res.error || 'Loyihani yuklab bo‘lmadi.');
+        return;
+      }
+      const exported = await exportCloudProjectForAdmin(res.project, fallbackTitle, true);
+      onNotify('ok', `"${exported.fileName}" yuklab olindi.`);
+    } catch {
+      onNotify('err', 'Loyihani eksport qilishda xatolik yuz berdi.');
+    } finally {
+      setDownloadingProjectId(null);
+    }
+  };
+
+  const handleAdminSendFileToBot = async (
+    telegramId: string,
+    fileId: string,
+    fileName: string
+  ) => {
+    if (!adminToken || sendingBotFileId) return;
+    setSendingBotFileId(fileId);
+    try {
+      const res = await adminSendUserFileToTelegram(
+        telegramId,
+        fileId,
+        telegramSessionToken,
+        adminToken
+      );
+      if (!res.ok) {
+        onNotify('err', res.error || 'Botga yuborib bo‘lmadi.');
+        return;
+      }
+      setAllFiles((prev) =>
+        prev.map((item) => (item.id === fileId ? { ...item, sentToTelegram: true } : item))
+      );
+      setSelectedUserDetail((prev) =>
+        prev && prev.user.telegramId === telegramId
+          ? {
+              ...prev,
+              files: (prev.files || []).map((item) =>
+                item.id === fileId ? { ...item, sentToTelegram: true } : item
+              ),
+            }
+          : prev
+      );
+      onNotify('ok', `"${fileName}" mijozning Telegram botiga yuborildi.`);
+    } finally {
+      setSendingBotFileId(null);
+    }
+  };
+
+  const handleAdminSendProjectToBot = async (
+    telegramId: string,
+    projectId: string,
+    fallbackTitle?: string,
+    preloadedProject?: CloudProjectData
+  ) => {
+    if (!adminToken || sendingBotProjectId) return;
+    setSendingBotProjectId(projectId);
+    try {
+      let project = preloadedProject;
+      if (!project) {
+        const res = await adminGetUserProject(telegramId, projectId, telegramSessionToken, adminToken);
+        if (!res.ok || !res.project) {
+          onNotify('err', res.error || 'Loyihani yuklab bo‘lmadi.');
+          return;
+        }
+        project = res.project;
+      }
+      const exported = await exportCloudProjectForAdmin(project, fallbackTitle, false);
+      const sendRes = await adminSendProjectBlobToUserTelegram({
+        telegramId,
+        blob: exported.blob,
+        fileName: exported.fileName,
+        caption: `✨ ${project.title || fallbackTitle || 'SlaydCanva'}`,
+        serviceTitle: 'Admin masofaviy yuborish',
+        sessionToken: telegramSessionToken,
+        adminToken,
+      });
+      if (!sendRes.ok) {
+        onNotify('err', sendRes.error || 'Faylni mijoz botiga yuborib bo‘lmadi.');
+        return;
+      }
+      const savedFile = sendRes.file;
+      if (savedFile) {
+        setSelectedUserDetail((prev) =>
+          prev && prev.user.telegramId === telegramId
+            ? { ...prev, files: [savedFile, ...(prev.files || [])] }
+            : prev
+        );
+      }
+      if (sendRes.sentToTelegram) {
+        onNotify('ok', `"${exported.fileName}" mijozning Telegram botiga yuborildi.`);
+      } else {
+        onNotify('err', sendRes.telegramError || 'Fayl saqlandi, lekin Telegram botga yuborilmadi.');
+      }
+    } catch {
+      onNotify('err', 'Loyihani eksport qilib botga yuborishda xatolik.');
+    } finally {
+      setSendingBotProjectId(null);
+    }
+  };
+
+  const handleAdminImpersonate = async (targetTelegramId: string) => {
+    if (!adminToken || impersonatingUserId || !onImpersonateUser) return;
+    setImpersonatingUserId(targetTelegramId);
+    try {
+      const res = await adminImpersonateUser(targetTelegramId, telegramSessionToken, adminToken);
+      if (!res.ok || !res.user || !res.sessionToken) {
+        onNotify('err', res.error || 'Mijoz hisobiga kirib bo‘lmadi.');
+        return;
+      }
+      setSelectedUserDetail(null);
+      setPreviewProjectData(null);
+      onImpersonateUser({
+        user: res.user,
+        sessionToken: res.sessionToken,
+        account: res.account,
+      });
+    } finally {
+      setImpersonatingUserId(null);
+    }
+  };
+
+  const handleAdminPreviewProject = async (telegramId: string, projectId: string) => {
+    if (!adminToken || previewingProjectId) return;
+    setPreviewingProjectId(projectId);
+    try {
+      const res = await adminGetUserProject(telegramId, projectId, telegramSessionToken, adminToken);
+      if (!res.ok || !res.project) {
+        onNotify('err', res.error || 'Loyiha ma’lumotlari topilmadi.');
+        return;
+      }
+      setPreviewProjectData(res.project);
+      setPreviewProjectOwnerId(telegramId);
+    } catch {
+      onNotify('err', 'Loyihani ochishda xatolik yuz berdi.');
+    } finally {
+      setPreviewingProjectId(null);
+    }
+  };
+
 
 
   // Users & CRM
@@ -347,7 +563,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [balanceAmountText, setBalanceAmountText] = useState('10000');
   const [balanceReason, setBalanceReason] = useState('');
   const [balanceNotifyTg, setBalanceNotifyTg] = useState(true);
+  const [balanceAddToRevenue, setBalanceAddToRevenue] = useState<'yes' | 'no' | null>(null);
+  const [balanceRevenueMethod, setBalanceRevenueMethod] = useState("Karta o'tkazma");
+  const [balanceAskRevenuePrompt, setBalanceAskRevenuePrompt] = useState(false);
   const [balanceSubmitting, setBalanceSubmitting] = useState(false);
+
+  // Manual / Card Revenues Table & Form
+  const [manualRevenues, setManualRevenues] = useState<ManualRevenueRow[]>([]);
+  const [revAmountText, setRevAmountText] = useState('10000');
+  const [revMethod, setRevMethod] = useState("Karta o'tkazma");
+  const [revTelegramId, setRevTelegramId] = useState('');
+  const [revPayerLabel, setRevPayerLabel] = useState('');
+  const [revNote, setRevNote] = useState('');
+  const [revCreditBalance, setRevCreditBalance] = useState(false);
+  const [revSubmitting, setRevSubmitting] = useState(false);
+  const [deletingRevId, setDeletingRevId] = useState<string | null>(null);
 
   // Managers & Support Staff
   const [managers, setManagers] = useState<ManagerRecord[]>([]);
@@ -604,9 +834,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       },
       {
         id: 'sec_orders',
-        title: 'TolovGo Buyurtmalari & To‘lov Tekshiruvi',
-        subtitle: "Sinov/Haqiqiy rejim, callback URL va qo'lda tekshirish",
-        keywords: 'tolovgo buyurtma order webhook callback tolov tekshirish',
+        title: 'Daromadlar, Karta Tushumlari & TolovGo Buyurtmalari',
+        subtitle: "Karta/qo'lda daromad qo'shish jadvali, TolovGo callback va sinxronizatsiya",
+        keywords: 'tolovgo buyurtma order webhook callback tolov tekshirish karta daromad tushum hisobot naqd',
         tab: 'orders',
         badge: 'PAY',
         allowed: hasPerm('orders') || hasPerm('settings'),
@@ -1002,6 +1232,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         if (Array.isArray(res.permissions)) setPermissions(res.permissions);
         setOverview(res.overview);
         setOrders(res.orders);
+        if (Array.isArray(res.manualRevenues)) setManualRevenues(res.manualRevenues);
         setAuditLogs(res.auditLogs);
         setPricingDraft(res.pricing);
         setTolovgoMode(res.tolovgoMode);
@@ -1278,8 +1509,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleAdjustBalanceSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeBalanceAdjust = async (addToRevenue: boolean) => {
     if (!adminToken || !balanceTarget) return;
     const raw = Math.round(Number(balanceAmountText.replace(/\D/g, '')) || 0);
     if (raw <= 0) {
@@ -1287,9 +1517,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       return;
     }
     const delta = balanceOp === 'add' ? raw : -raw;
+    const includeRevenue = balanceOp === 'add' && addToRevenue;
     const reason =
       balanceReason.trim() ||
-      (delta > 0 ? "Xodim tomonidan balans to'ldirildi" : 'Xodim tomonidan balans tuzatildi');
+      (delta > 0
+        ? includeRevenue
+          ? `${balanceRevenueMethod} orqali balans to'ldirildi`
+          : "Xodim tomonidan balans to'ldirildi"
+        : 'Xodim tomonidan balans tuzatildi');
 
     setBalanceSubmitting(true);
     try {
@@ -1299,18 +1534,109 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         balanceTarget.telegramId,
         delta,
         reason,
-        balanceNotifyTg
+        balanceNotifyTg,
+        {
+          addToRevenue: includeRevenue,
+          paymentMethod: balanceRevenueMethod,
+        }
       );
       if (!res.ok) {
         onNotify('err', res.error || 'Xatolik yuz berdi.');
         return;
       }
-      onNotify('ok', `Balans yangilandi: ${formatSom(res.balance ?? 0)}`);
+      onNotify(
+        'ok',
+        includeRevenue
+          ? `Balans yangilandi (${formatSom(res.balance ?? 0)}) va ${formatSom(raw)} daromadlarga qo'shildi!`
+          : `Balans yangilandi: ${formatSom(res.balance ?? 0)}`
+      );
       setBalanceTarget(null);
       setBalanceReason('');
+      setBalanceAddToRevenue(null);
+      setBalanceAskRevenuePrompt(false);
       await Promise.all([handleSearchUsers(userSearch), loadAllAdminData(adminToken)]);
     } finally {
       setBalanceSubmitting(false);
+    }
+  };
+
+  const handleAdjustBalanceSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken || !balanceTarget) return;
+    const raw = Math.round(Number(balanceAmountText.replace(/\D/g, '')) || 0);
+    if (raw <= 0) {
+      onNotify('err', 'Summani kiriting.');
+      return;
+    }
+    if (balanceOp === 'add' && balanceAddToRevenue === null) {
+      setBalanceAskRevenuePrompt(true);
+      return;
+    }
+    await executeBalanceAdjust(balanceOp === 'add' && balanceAddToRevenue === 'yes');
+  };
+
+  const handleAddManualRevenueSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!adminToken) return;
+    const amount = Math.round(Number(revAmountText.replace(/\D/g, '')) || 0);
+    if (amount < 100) {
+      onNotify('err', "Kamida 100 so'm kiriting.");
+      return;
+    }
+    const tid = revTelegramId.trim();
+    if (tid && !/^\d{3,20}$/.test(tid)) {
+      onNotify('err', "Telegram ID faqat raqamlardan iborat bo'lishi kerak.");
+      return;
+    }
+    if (revCreditBalance && !tid) {
+      onNotify('err', "Balansni oshirish uchun mijoz Telegram ID raqamini kiriting.");
+      return;
+    }
+    setRevSubmitting(true);
+    try {
+      const res = await adminAddManualRevenue(telegramSessionToken, adminToken, {
+        amount,
+        method: revMethod,
+        telegramId: tid || undefined,
+        payerLabel: revPayerLabel.trim() || undefined,
+        note: revNote.trim() || undefined,
+        creditBalance: revCreditBalance && Boolean(tid),
+        notify: true,
+      });
+      if (!res.ok) {
+        onNotify('err', res.error || "Daromadni qo'shib bo'lmadi.");
+        return;
+      }
+      onNotify(
+        'ok',
+        revCreditBalance && tid
+          ? `${formatSom(amount)} daromadlarga qo'shildi va mijoz balansi oshirildi!`
+          : `${formatSom(amount)} daromadlar hisobotiga qo'shildi!`
+      );
+      setRevAmountText('10000');
+      setRevTelegramId('');
+      setRevPayerLabel('');
+      setRevNote('');
+      setRevCreditBalance(false);
+      await loadAllAdminData(adminToken);
+    } finally {
+      setRevSubmitting(false);
+    }
+  };
+
+  const handleDeleteManualRevenueClick = async (id: string) => {
+    if (!adminToken || deletingRevId) return;
+    setDeletingRevId(id);
+    try {
+      const res = await adminDeleteManualRevenue(telegramSessionToken, adminToken, id);
+      if (!res.ok) {
+        onNotify('err', res.error || "Yozuvni o'chirib bo'lmadi.");
+        return;
+      }
+      onNotify('ok', "Daromad yozuvi hisobotdan o'chirildi.");
+      await loadAllAdminData(adminToken);
+    } finally {
+      setDeletingRevId(null);
     }
   };
 
@@ -1876,7 +2202,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }
       if (res.channels) setMandatoryChannels(res.channels);
       handleResetChannelForm();
-      onNotify('ok', 'Majburiy obuna kanali saqlandi.');
+      if (res.checkOk === false) {
+        onNotify(
+          'err',
+          `Kanal saqlandi, LEKIN majburiy obuna ishlamayapti: ${res.checkMessage || "Botni kanalga Admin qiling."}`
+        );
+      } else {
+        onNotify('ok', res.checkMessage || 'Majburiy obuna kanali saqlandi va tasdiqlandi.');
+      }
     } finally {
       setSavingChannel(false);
     }
@@ -2571,12 +2904,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
 
                   <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-1">
-                    <div className="text-xs text-zinc-500">TolovGo jami tushumi</div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-zinc-500">Jami Daromad (TolovGo + Karta)</span>
+                      {hasPerm('orders') && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('orders')}
+                          className="text-[10px] font-semibold text-red-600 hover:underline"
+                        >
+                          + Karta qo‘shish
+                        </button>
+                      )}
+                    </div>
                     <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700">
                       {formatSom(overview.totalPaidRevenue)}
                     </div>
                     <div className="text-[11px] text-zinc-500 font-mono tabular-nums">
-                      Bugun: {formatSom(overview.todayRevenue || 0)} · {overview.totalPaidOrders} ta
+                      TolovGo: {formatSom(overview.tolovgoRevenue ?? overview.totalPaidRevenue)} · Karta:{' '}
+                      {formatSom(overview.manualRevenue || 0)}
+                    </div>
+                    <div className="text-[11px] text-zinc-400 font-mono tabular-nums">
+                      Bugun: {formatSom(overview.todayRevenue || 0)} · {overview.totalPaidOrders} ta to‘lov
                     </div>
                   </div>
 
@@ -2702,7 +3050,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     <div className="p-4 border-b border-zinc-200">
                       <h2 className="text-sm font-semibold text-zinc-900">Top Mijozlar</h2>
                       <p className="text-[11px] text-zinc-500 mt-0.5">
-                        TolovGo orqali eng ko‘p to‘lov qilgan mijozlar
+                        TolovGo va karta orqali eng ko‘p to‘lov qilgan mijozlar
                       </p>
                     </div>
                     <div className="divide-y divide-zinc-100 flex-1 overflow-y-auto max-h-[380px]">
@@ -3068,7 +3416,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <section className="bg-white border border-zinc-200 rounded-2xl overflow-hidden">
                 {selectedUserDetail || detailLoading ? (
                   <div className="p-4 md:p-6 space-y-5">
-                    <div className="flex items-center justify-between border-b border-zinc-200 pb-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 pb-4">
                       <button
                         type="button"
                         onClick={() => setSelectedUserDetail(null)}
@@ -3078,9 +3426,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <span>Foydalanuvchilar ro‘yxatiga qaytish</span>
                       </button>
                       {selectedUserDetail && (
-                        <span className="text-xs font-mono text-zinc-500">
-                          {selectedUserDetail.user.firstName} · ID {selectedUserDetail.user.telegramId}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-mono text-zinc-500">
+                            {selectedUserDetail.user.firstName} · ID {selectedUserDetail.user.telegramId}
+                          </span>
+                          {onImpersonateUser && (
+                            <button
+                              type="button"
+                              disabled={impersonatingUserId === selectedUserDetail.user.telegramId}
+                              onClick={() => void handleAdminImpersonate(selectedUserDetail.user.telegramId)}
+                              className="px-3 py-1.5 rounded-xl bg-[#111113] hover:bg-zinc-800 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                            >
+                              {impersonatingUserId === selectedUserDetail.user.telegramId ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <LogIn className="w-3.5 h-3.5 text-red-400" />
+                              )}
+                              <span>Mijoz hisobiga kirish</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
 
@@ -3122,11 +3487,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         <div className="border border-zinc-200 rounded-xl overflow-hidden bg-white">
                           <div className="px-4 py-3 bg-zinc-50 border-b border-zinc-200 font-semibold text-zinc-900 flex items-center justify-between">
                             <span>Mijoz tomonidan yaratilgan fayllar va slaydlar ({selectedUserDetail.files?.length || 0})</span>
-                            <span className="text-[11px] text-zinc-500 font-normal">Haqiqatan bajarganini tekshirish uchun yuklab oling</span>
+                            <span className="text-[11px] text-zinc-500 font-normal">Yuklab olish yoki mijoz botiga yuborish</span>
                           </div>
                           <div className="divide-y divide-zinc-100 max-h-64 overflow-y-auto">
                             {(!selectedUserDetail.files || selectedUserDetail.files.length === 0) ? (
-                              <div className="p-6 text-center text-zinc-400">Bu foydalanuvchi hali fayl yaratmagan.</div>
+                              <div className="p-6 text-center text-zinc-400">Bu foydalanuvchi hali eksport fayli saqlamagan.</div>
                             ) : (
                               selectedUserDetail.files.map((f) => (
                                 <div key={f.id} className="p-3.5 flex items-center justify-between gap-3 hover:bg-zinc-50">
@@ -3141,21 +3506,115 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                       </div>
                                     </div>
                                   </div>
-                                  <button
-                                    type="button"
-                                    disabled={downloadingFileId === f.id}
-                                    onClick={() => void handleAdminDownloadFile(f.id, f.fileName)}
-                                    className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold inline-flex items-center gap-1.5 shrink-0"
-                                  >
-                                    {downloadingFileId === f.id ? (
-                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    ) : (
-                                      <Download className="w-3.5 h-3.5" />
-                                    )}
-                                    <span>Yuklab olish</span>
-                                  </button>
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      disabled={sendingBotFileId === f.id}
+                                      onClick={() => void handleAdminSendFileToBot(selectedUserDetail.user.telegramId, f.id, f.fileName)}
+                                      className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 font-semibold inline-flex items-center gap-1"
+                                    >
+                                      {sendingBotFileId === f.id ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      ) : (
+                                        <Send className="w-3.5 h-3.5" />
+                                      )}
+                                      <span>Botga</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={downloadingFileId === f.id}
+                                      onClick={() => void handleAdminDownloadFile(f.id, f.fileName)}
+                                      className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold inline-flex items-center gap-1.5"
+                                    >
+                                      {downloadingFileId === f.id ? (
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                      ) : (
+                                        <Download className="w-3.5 h-3.5" />
+                                      )}
+                                      <span>Yuklab olish</span>
+                                    </button>
+                                  </div>
                                 </div>
                               ))
+                            )}
+                          </div>
+                        </div>
+
+                        {/* User Saved Cloud Projects & Slides */}
+                        <div className="border border-zinc-200 rounded-xl overflow-hidden bg-white">
+                          <div className="px-4 py-3 bg-zinc-50 border-b border-zinc-200 font-semibold text-zinc-900 flex items-center justify-between">
+                            <span>Mijoz saqlagan loyihalar va slaydlar ({selectedUserDetail.projects.length})</span>
+                            <span className="text-[11px] text-zinc-500 font-normal">Bulutdagi barcha slayd, Word va PDF loyihalar</span>
+                          </div>
+                          <div className="divide-y divide-zinc-100 max-h-64 overflow-y-auto">
+                            {selectedUserDetail.projects.length === 0 ? (
+                              <div className="p-6 text-center text-zinc-400">Bu foydalanuvchida saqlangan bulutli loyiha yo‘q.</div>
+                            ) : (
+                              selectedUserDetail.projects.map((p) => {
+                                const ext = p.mode === 'word' ? 'DOCX' : p.mode === 'pdf' ? 'PDF' : 'PPTX';
+                                return (
+                                  <div key={p.id} className="p-3.5 flex items-center justify-between gap-3 hover:bg-zinc-50">
+                                    <div className="flex items-center gap-2.5 min-w-0">
+                                      <span className="px-2 py-1 rounded bg-zinc-900 text-white font-mono text-[10px] uppercase font-bold shrink-0">
+                                        {ext}
+                                      </span>
+                                      <div className="min-w-0">
+                                        <div className="font-medium text-zinc-900 truncate">{p.title}</div>
+                                        <div className="text-[11px] text-zinc-500">
+                                          {p.mode === 'pptx'
+                                            ? `${p.pptxCount} slayd`
+                                            : p.mode === 'pdf'
+                                              ? `${p.pdfCount} sahifa`
+                                              : 'Word hujjat'}
+                                          {' · '}
+                                          {formatDateTime(p.updatedAt)}
+                                        </div>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-1.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        disabled={sendingBotProjectId === p.id}
+                                        onClick={() => void handleAdminSendProjectToBot(selectedUserDetail.user.telegramId, p.id, p.title)}
+                                        className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 font-semibold inline-flex items-center gap-1"
+                                      >
+                                        {sendingBotProjectId === p.id ? (
+                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                          <Send className="w-3.5 h-3.5" />
+                                        )}
+                                        <span>Botga</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={previewingProjectId === p.id}
+                                        onClick={() => void handleAdminPreviewProject(selectedUserDetail.user.telegramId, p.id)}
+                                        className="px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-800 font-semibold inline-flex items-center gap-1"
+                                      >
+                                        {previewingProjectId === p.id ? (
+                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                          <Eye className="w-3.5 h-3.5" />
+                                        )}
+                                        <span>Ko‘rish</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={downloadingProjectId === p.id}
+                                        onClick={() => void handleAdminDownloadProject(selectedUserDetail.user.telegramId, p.id, p.title)}
+                                        className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold inline-flex items-center gap-1.5"
+                                      >
+                                        {downloadingProjectId === p.id ? (
+                                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                        ) : (
+                                          <Download className="w-3.5 h-3.5" />
+                                        )}
+                                        <span>Yuklab olish</span>
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              })
                             )}
                           </div>
                         </div>
@@ -3443,6 +3902,21 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                     <Eye className="w-3 h-3" />
                                     <span>Profil & CRM</span>
                                   </button>
+                                  {onImpersonateUser && (
+                                    <button
+                                      type="button"
+                                      disabled={impersonatingUserId === u.telegramId}
+                                      onClick={() => void handleAdminImpersonate(u.telegramId)}
+                                      className="px-2.5 py-1.5 rounded-lg bg-[#111113] hover:bg-zinc-800 text-white font-medium inline-flex items-center gap-1 disabled:opacity-50"
+                                    >
+                                      {impersonatingUserId === u.telegramId ? (
+                                        <Loader2 className="w-3 h-3 animate-spin" />
+                                      ) : (
+                                        <LogIn className="w-3 h-3 text-red-400" />
+                                      )}
+                                      <span>Hisobiga kirish</span>
+                                    </button>
+                                  )}
                                   {hasPerm('balance') && (
                                     <button
                                       type="button"
@@ -3451,6 +3925,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                                         setBalanceOp('add');
                                         setBalanceAmountText('10000');
                                         setBalanceReason('');
+                                        setBalanceAddToRevenue(null);
+                                        setBalanceRevenueMethod("Karta o'tkazma");
+                                        setBalanceAskRevenuePrompt(false);
                                       }}
                                       className="px-2.5 py-1.5 rounded-lg border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 font-medium inline-flex items-center gap-1"
                                     >
@@ -3620,6 +4097,123 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       )}
                     </tbody>
                   </table>
+                </div>
+
+                {/* Cloud Saved Projects & Slides Directory */}
+                <div className="border-t border-zinc-200 pt-4">
+                  <div className="px-4 md:px-5 pb-3 flex items-center justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-zinc-900">
+                        Bulutli slayd va hujjat loyihalari ({allAdminProjects.length})
+                      </h3>
+                      <p className="text-xs text-zinc-500 mt-0.5">
+                        Foydalanuvchilar muharrirda yaratgan barcha slayd, Word va PDF loyihalar — istalganini ko‘rish yoki yuklab olish mumkin.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-y border-zinc-200 bg-zinc-50/70 text-zinc-500">
+                          <th className="py-3 px-4 font-medium">Loyiha nomi</th>
+                          <th className="py-3 px-4 font-medium">Foydalanuvchi / ID</th>
+                          <th className="py-3 px-4 font-medium">Tur · Hajm</th>
+                          <th className="py-3 px-4 font-medium">Yangilangan</th>
+                          <th className="py-3 px-4 font-medium text-right">Amallar</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {filesLoading ? (
+                          <tr>
+                            <td colSpan={5} className="py-10 text-center text-zinc-500">
+                              <Loader2 className="w-4 h-4 animate-spin inline mr-2 text-red-600" />
+                              Loyihalar yuklanmoqda...
+                            </td>
+                          </tr>
+                        ) : allAdminProjects.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-10 text-center text-zinc-400">
+                              Saqlangan bulutli loyihalar topilmadi.
+                            </td>
+                          </tr>
+                        ) : (
+                          allAdminProjects.map((p) => {
+                            const ext = p.mode === 'word' ? 'DOCX' : p.mode === 'pdf' ? 'PDF' : 'PPTX';
+                            return (
+                              <tr key={`${p.telegramId}_${p.id}`} className="hover:bg-zinc-50/70">
+                                <td className="py-3 px-4 font-medium text-zinc-900">
+                                  <div className="flex items-center gap-2">
+                                    <span className="p-1.5 rounded-lg bg-zinc-900 text-white font-mono text-[10px] uppercase font-bold">
+                                      {ext}
+                                    </span>
+                                    <span className="truncate max-w-[260px]">{p.title}</span>
+                                  </div>
+                                </td>
+                                <td className="py-3 px-4 font-mono text-zinc-700">
+                                  <div>{p.userFirstName || 'Mijoz'}</div>
+                                  <div className="text-[11px] text-zinc-400">
+                                    ID: {p.telegramId}
+                                    {p.userUsername ? ` · @${p.userUsername}` : ''}
+                                  </div>
+                                </td>
+                                <td className="py-3 px-4 font-mono text-zinc-600">
+                                  {p.mode === 'pptx'
+                                    ? `${p.pptxCount} slayd`
+                                    : p.mode === 'pdf'
+                                      ? `${p.pdfCount} sahifa`
+                                      : 'Word hujjat'}
+                                </td>
+                                <td className="py-3 px-4 font-mono text-zinc-500">
+                                  {formatDateTime(p.updatedAt)}
+                                </td>
+                                <td className="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
+                                  <button
+                                    type="button"
+                                    disabled={sendingBotProjectId === p.id}
+                                    onClick={() => void handleAdminSendProjectToBot(p.telegramId, p.id, p.title)}
+                                    className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 font-semibold inline-flex items-center gap-1"
+                                  >
+                                    {sendingBotProjectId === p.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Send className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>Botga</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={previewingProjectId === p.id}
+                                    onClick={() => void handleAdminPreviewProject(p.telegramId, p.id)}
+                                    className="px-2.5 py-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-zinc-800 font-semibold inline-flex items-center gap-1"
+                                  >
+                                    {previewingProjectId === p.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Eye className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>Ko‘rish</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={downloadingProjectId === p.id}
+                                    onClick={() => void handleAdminDownloadProject(p.telegramId, p.id, p.title)}
+                                    className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-semibold inline-flex items-center gap-1.5"
+                                  >
+                                    {downloadingProjectId === p.id ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Download className="w-3.5 h-3.5" />
+                                    )}
+                                    <span>Yuklab olish</span>
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
               </section>
             )}
@@ -3936,6 +4530,258 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 ============================================================ */}
             {activeTab === 'orders' && (
               <div className="space-y-6">
+                {/* Revenue Breakdown Strip */}
+                <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-1">
+                    <div className="text-xs text-zinc-500">Jami Tushum (Umumiy Daromad)</div>
+                    <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700">
+                      {formatSom(overview.totalPaidRevenue)}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 font-mono tabular-nums">
+                      Bugun: {formatSom(overview.todayRevenue || 0)} · {overview.totalPaidOrders} ta to‘lov
+                    </div>
+                  </div>
+                  <div className="bg-white border border-zinc-200 rounded-2xl p-4 space-y-1">
+                    <div className="text-xs text-zinc-500">TolovGo Orqali Tushum</div>
+                    <div className="text-2xl font-bold font-mono tabular-nums text-zinc-900">
+                      {formatSom(overview.tolovgoRevenue ?? Math.max(0, overview.totalPaidRevenue - (overview.manualRevenue || 0)))}
+                    </div>
+                    <div className="text-[11px] text-zinc-500 font-mono tabular-nums">
+                      Avtomatik onlayn cheklar
+                    </div>
+                  </div>
+                  <div className="bg-white border border-emerald-200 bg-emerald-50/30 rounded-2xl p-4 space-y-1">
+                    <div className="text-xs font-medium text-emerald-900">Karta / Qo‘lda Kiritilgan Daromad</div>
+                    <div className="text-2xl font-bold font-mono tabular-nums text-emerald-700">
+                      {formatSom(overview.manualRevenue || 0)}
+                    </div>
+                    <div className="text-[11px] text-emerald-700/80 font-mono tabular-nums">
+                      {overview.manualRevenueCount ?? manualRevenues.length} ta yozuv · Bugun:{' '}
+                      {formatSom(overview.todayManualRevenue || 0)}
+                    </div>
+                  </div>
+                </section>
+
+                {/* Manual / Card Revenue Entry Form & Report Table */}
+                <section className="bg-white border border-zinc-200 rounded-2xl overflow-hidden">
+                  <div className="p-4 md:p-5 border-b border-zinc-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="text-sm font-semibold text-zinc-900 flex items-center gap-2">
+                        <CreditCard className="w-4 h-4 text-emerald-600" />
+                        <span>Karta va Qo‘lda Daromadlar Jadvali ({manualRevenues.length} ta)</span>
+                      </h2>
+                      <p className="text-xs text-zinc-500 mt-0.5">
+                        Kartaga tushgan yoki naqd to‘lovlarni daromadlar hisoboti hamda 20 kordinatali statistikaga qo‘shing.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        downloadCsv(
+                          `slaydcanva_karta_daromad_${new Date().toISOString().slice(0, 10)}.csv`,
+                          ['ID', 'Order ID', 'Sana', 'Usul', 'Summa', 'Telegram ID', 'Mijoz', 'Balans oshirilganmi', 'Izoh'],
+                          manualRevenues.map((r) => [
+                            r.id,
+                            r.orderId,
+                            formatDateTime(r.createdAt),
+                            r.method,
+                            r.amount,
+                            r.telegramId || '',
+                            r.payerLabel || r.firstName || (r.username ? `@${r.username}` : ''),
+                            r.balanceCredited ? 'Ha' : "Yo'q",
+                            r.note,
+                          ])
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-medium text-zinc-700 inline-flex items-center gap-1.5 self-start sm:self-auto"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Jadvalni CSV yuklash</span>
+                    </button>
+                  </div>
+
+                  {/* Quick Add Manual/Card Revenue Form */}
+                  <form onSubmit={handleAddManualRevenueSubmit} className="p-4 md:p-5 bg-zinc-50/70 border-b border-zinc-200 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-zinc-600">Summa (so‘m) *</label>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          value={revAmountText}
+                          onChange={(e) => setRevAmountText(e.target.value.replace(/\D/g, ''))}
+                          placeholder="10000"
+                          className="w-full text-xs font-mono font-semibold text-zinc-900 bg-white border border-zinc-200 focus:border-emerald-600 rounded-xl px-3 py-2 outline-none"
+                        />
+                        <div className="flex flex-wrap gap-1">
+                          {[10000, 25000, 50000, 100000].map((v) => (
+                            <button
+                              key={v}
+                              type="button"
+                              onClick={() => setRevAmountText(String(v))}
+                              className="px-2 py-0.5 rounded-md bg-white border border-zinc-200 hover:bg-zinc-100 text-[10px] font-mono text-zinc-700"
+                            >
+                              {formatSom(v)}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-zinc-600">To‘lov usuli</label>
+                        <select
+                          value={revMethod}
+                          onChange={(e) => setRevMethod(e.target.value)}
+                          className="w-full text-xs text-zinc-900 bg-white border border-zinc-200 focus:border-emerald-600 rounded-xl px-3 py-2 outline-none"
+                        >
+                          <option value="Karta o'tkazma">Karta o‘tkazma</option>
+                          <option value="Naqd">Naqd to‘lov</option>
+                          <option value="Click / Payme qo'lda">Click / Payme qo‘lda</option>
+                        </select>
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-zinc-600">
+                          Mijoz Telegram ID (ixtiyoriy)
+                        </label>
+                        <input
+                          type="text"
+                          value={revTelegramId}
+                          onChange={(e) => setRevTelegramId(e.target.value.replace(/\D/g, ''))}
+                          placeholder="Masalan: 123456789"
+                          className="w-full text-xs font-mono text-zinc-900 bg-white border border-zinc-200 focus:border-emerald-600 rounded-xl px-3 py-2 outline-none"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label className="block text-[11px] font-medium text-zinc-600">
+                          To‘lovchi ismi / Izoh
+                        </label>
+                        <input
+                          type="text"
+                          value={revNote}
+                          onChange={(e) => setRevNote(e.target.value)}
+                          placeholder="Masalan: Kartadan tashlab berdi"
+                          className="w-full text-xs text-zinc-900 bg-white border border-zinc-200 focus:border-emerald-600 rounded-xl px-3 py-2 outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <input
+                          type="text"
+                          value={revPayerLabel}
+                          onChange={(e) => setRevPayerLabel(e.target.value)}
+                          placeholder="Kimdan tushdi (ism/@username, ixtiyoriy)"
+                          className="text-xs text-zinc-900 bg-white border border-zinc-200 focus:border-emerald-600 rounded-xl px-3 py-1.5 outline-none w-60"
+                        />
+                        <label className="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={revCreditBalance}
+                            onChange={(e) => setRevCreditBalance(e.target.checked)}
+                            className="accent-emerald-600 w-4 h-4"
+                          />
+                          <span>Mijozning balansini ham shu summaga oshirish (ID kiritilsa)</span>
+                        </label>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={revSubmitting}
+                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-55 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0"
+                      >
+                        {revSubmitting ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Plus className="w-3.5 h-3.5" />
+                        )}
+                        <span>Daromadlarga qo‘shish</span>
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-200 bg-zinc-50/70 text-zinc-500">
+                          <th className="py-3 px-4 font-medium">Sana</th>
+                          <th className="py-3 px-4 font-medium">Mijoz / To‘lovchi</th>
+                          <th className="py-3 px-4 font-medium">Usul</th>
+                          <th className="py-3 px-4 font-medium">Izoh</th>
+                          <th className="py-3 px-4 font-medium">Summa</th>
+                          <th className="py-3 px-4 font-medium">Balans</th>
+                          <th className="py-3 px-4 font-medium text-right">Amal</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100">
+                        {manualRevenues.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-8 text-center text-zinc-400">
+                              Hozircha karta yoki qo‘lda kiritilgan daromadlar yo‘q. Yuqoridagi forma orqali qo‘shishingiz mumkin.
+                            </td>
+                          </tr>
+                        ) : (
+                          manualRevenues.map((r) => (
+                            <tr key={r.id} className="hover:bg-zinc-50/70">
+                              <td className="py-3 px-4 font-mono tabular-nums text-zinc-500 whitespace-nowrap">
+                                {formatDateTime(r.createdAt)}
+                              </td>
+                              <td className="py-3 px-4 text-zinc-800">
+                                <div className="font-medium">
+                                  {r.payerLabel || r.firstName || (r.telegramId ? `ID ${r.telegramId}` : 'Karta tushumi')}
+                                  {r.username ? (
+                                    <span className="text-zinc-500 font-normal ml-1">@{r.username}</span>
+                                  ) : null}
+                                </div>
+                                {r.telegramId && (
+                                  <div className="text-[10px] font-mono text-zinc-400">ID {r.telegramId}</div>
+                                )}
+                              </td>
+                              <td className="py-3 px-4 text-zinc-700 whitespace-nowrap">
+                                <span className="px-2 py-0.5 rounded-md bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-medium">
+                                  {r.method}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-zinc-600 max-w-xs truncate" title={r.note}>
+                                {r.note || '—'}
+                              </td>
+                              <td className="py-3 px-4 font-mono tabular-nums font-bold text-emerald-700 whitespace-nowrap">
+                                +{formatSom(r.amount)}
+                              </td>
+                              <td className="py-3 px-4 whitespace-nowrap">
+                                <span
+                                  className={`text-[11px] font-medium ${
+                                    r.balanceCredited ? 'text-emerald-700' : 'text-zinc-500'
+                                  }`}
+                                >
+                                  {r.balanceCredited ? 'Balansga tushgan' : 'Faqat daromad'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right">
+                                <button
+                                  type="button"
+                                  disabled={deletingRevId === r.id}
+                                  onClick={() => void handleDeleteManualRevenueClick(r.id)}
+                                  className="p-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 inline-flex items-center disabled:opacity-50"
+                                  title="Hisobotdan o'chirish"
+                                >
+                                  {deletingRevId === r.id ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+
                 {/* #13 TolovGo Webhook URL + Signature Status + Gateway Mode */}
                 <section className="bg-white border border-zinc-200 rounded-2xl p-5 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -4245,7 +5091,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           >;
                           const cfg =
                             pricingDraft.services?.[svcKey] ||
-                            DEFAULT_PRICING_SETTINGS.services[svcKey];
+                            DEFAULT_PRICING_SETTINGS.services[svcKey] ||
+                            { basePrice: 5000, baseLimit: 7, extraStepPrice: 500 };
                           return (
                             <div
                               key={item.key}
@@ -5069,6 +5916,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       </span>
                     </div>
                   </div>
+
+                  {mandatoryChannels.some((c) => c.enabled && c.lastCheckStatus !== 'ok') && (
+                    <div className="mx-4 mt-4 p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-950 text-xs flex items-start gap-2.5">
+                      <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <div className="space-y-1">
+                        <div className="font-semibold">
+                          Diqqat: Faol kanalda bot Admin sifatida tasdiqlanmagan!
+                        </div>
+                        <p className="text-[11px] text-amber-900 leading-relaxed">
+                          Telegram qoidasiga ko‘ra, bot kanal a’zolarini tekshira olishi uchun botni shu kanalga <span className="font-semibold">Administrator (Admin)</span> qilib qo‘shishingiz va jadvaldagi <span className="font-semibold">«⚡ Tekshirish»</span> tugmasini bosib «Tasdiqlangan» holatiga o‘tkazishingiz shart. Aks holda mijozlardan majburiy obuna so‘ralmaydi.
+                        </p>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Add / Edit Channel Form */}
                   <form
@@ -5986,6 +6847,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                       <button
                         type="button"
+                        onClick={() =>
+                          downloadCsv(
+                            `slaydcanva_karta_daromad_${new Date().toISOString().slice(0, 10)}.csv`,
+                            ['Order ID', 'Sana', 'Usul', 'Summa', 'Telegram ID', 'Mijoz', 'Izoh'],
+                            manualRevenues.map((r) => [
+                              r.orderId,
+                              formatDateTime(r.createdAt),
+                              r.method,
+                              r.amount,
+                              r.telegramId || '',
+                              r.payerLabel || r.firstName || '',
+                              r.note,
+                            ])
+                          )
+                        }
+                        className="px-3 py-2 rounded-xl border border-zinc-200 bg-white hover:bg-zinc-50 text-xs font-medium text-zinc-800 flex items-center gap-1.5"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Karta Daromadlar CSV</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => void handleLockSession()}
                         className="px-3 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold flex items-center gap-1.5"
                       >
@@ -6121,209 +7005,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </main>
       </div>
 
-      {/* ============================================================
-          MODAL: USER FULL CRM PROFILE, NOTES, TAGS & DIRECT BOT DM
-          ============================================================ */}
-      {(selectedUserDetail || detailLoading) && (
-        <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] flex items-center justify-center p-4"
-          onClick={() => !detailLoading && setSelectedUserDetail(null)}
-        >
-          <div
-            className="w-full max-w-2xl max-h-[88vh] bg-white border border-zinc-200 rounded-2xl overflow-hidden flex flex-col shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="px-5 py-3.5 border-b border-zinc-200 flex items-center justify-between shrink-0">
-              <div>
-                <h3 className="text-sm font-semibold text-zinc-900">
-                  Mijoz CRM Profili va Tarixi
-                </h3>
-                {selectedUserDetail && (
-                  <p className="text-xs font-mono text-zinc-500 mt-0.5">
-                    {selectedUserDetail.user.firstName} · ID {selectedUserDetail.user.telegramId}
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedUserDetail(null)}
-                className="p-1 text-zinc-400 hover:text-zinc-900 rounded-md"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+      {/* User profile is viewed inline inside the CRM table/pane, no blocking popup */}
 
-            {detailLoading || !selectedUserDetail ? (
-              <div className="p-10 flex items-center justify-center text-xs text-zinc-500 gap-2">
-                <Loader2 className="w-4 h-4 animate-spin text-red-600" />
-                <span>Yuklanmoqda...</span>
-              </div>
-            ) : (
-              <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  <div className="p-3 rounded-xl border border-zinc-200 bg-zinc-50">
-                    <div className="text-zinc-500">Balans</div>
-                    <div className="font-mono tabular-nums font-bold text-zinc-900 mt-0.5">
-                      {formatSom(selectedUserDetail.user.balance)}
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl border border-zinc-200 bg-zinc-50">
-                    <div className="text-zinc-500">Kiritgan</div>
-                    <div className="font-mono tabular-nums font-bold text-emerald-700 mt-0.5">
-                      {formatSom(selectedUserDetail.user.totalDeposited || 0)}
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl border border-zinc-200 bg-zinc-50">
-                    <div className="text-zinc-500">Sarflagan</div>
-                    <div className="font-mono tabular-nums font-bold text-zinc-900 mt-0.5">
-                      {formatSom(selectedUserDetail.user.totalSpent || 0)}
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl border border-zinc-200 bg-zinc-50">
-                    <div className="text-zinc-500">Loyiha / Referal</div>
-                    <div className="font-mono tabular-nums font-bold text-zinc-900 mt-0.5">
-                      {selectedUserDetail.projects.length} / {selectedUserDetail.user.referralCount}
-                    </div>
-                  </div>
-                </div>
-
-                {/* CRM Tag & Note */}
-                <form
-                  onSubmit={handleSaveUserCrm}
-                  className="p-4 rounded-xl border border-zinc-200 space-y-3"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-zinc-900 flex items-center gap-1.5">
-                      <Tag className="w-3.5 h-3.5 text-red-600" />
-                      <span>CRM Teg va Ichki Izoh</span>
-                    </span>
-                    <button
-                      type="submit"
-                      disabled={savingCrm}
-                      className="px-3 py-1.5 rounded-lg bg-[#111113] text-white font-medium hover:bg-zinc-800 disabled:opacity-50"
-                    >
-                      {savingCrm ? 'Saqlanmoqda...' : 'Saqlash'}
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {CRM_TAGS.map((t) => (
-                      <button
-                        key={t || 'none'}
-                        type="button"
-                        onClick={() => setCrmEditTag(t)}
-                        className={`px-2.5 py-1 rounded-lg border font-medium transition-colors ${
-                          crmEditTag === t
-                            ? 'bg-red-600 border-red-600 text-white'
-                            : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50'
-                        }`}
-                      >
-                        {t || 'Tegsız'}
-                      </button>
-                    ))}
-                  </div>
-                  <textarea
-                    rows={2}
-                    value={crmEditNote}
-                    onChange={(e) => setCrmEditNote(e.target.value)}
-                    placeholder="Menejer/Admin uchun ichki izoh..."
-                    className="w-full bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-xl p-2.5 outline-none resize-none"
-                  />
-                </form>
-
-                {/* Direct Bot Message */}
-                <form
-                  onSubmit={handleSendDirectMessage}
-                  className="p-4 rounded-xl border border-zinc-200 space-y-2.5"
-                >
-                  <div className="font-semibold text-zinc-900 flex items-center gap-1.5">
-                    <MessageSquare className="w-3.5 h-3.5 text-red-600" />
-                    <span>Telegram bot orqali shaxsiy xabar yuborish</span>
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={dmText}
-                      onChange={(e) => setDmText(e.target.value)}
-                      placeholder="Mijozga xabar yozing..."
-                      className="flex-1 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-xl px-3 py-2 outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={sendingDm || !dmText.trim()}
-                      className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-semibold"
-                    >
-                      {sendingDm ? '...' : 'Yuborish'}
-                    </button>
-                  </div>
-                </form>
-
-                {/* User Orders & Transactions */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="border border-zinc-200 rounded-xl overflow-hidden">
-                    <div className="px-3.5 py-2.5 bg-zinc-50 border-b border-zinc-200 font-semibold text-zinc-900">
-                      TolovGo Buyurtmalari ({selectedUserDetail.orders.length})
-                    </div>
-                    <div className="divide-y divide-zinc-100 max-h-44 overflow-y-auto">
-                      {selectedUserDetail.orders.length === 0 ? (
-                        <div className="p-4 text-center text-zinc-400">Buyurtmalar yo‘q</div>
-                      ) : (
-                        selectedUserDetail.orders.map((o) => (
-                          <div key={o.orderId} className="px-3.5 py-2 flex justify-between gap-2">
-                            <div>
-                              <div className="font-mono text-zinc-900">#{o.orderId}</div>
-                              <div className="text-[11px] text-zinc-500">
-                                {o.status} · {formatDateTime(o.createdAt)}
-                              </div>
-                            </div>
-                            <span className="font-mono tabular-nums font-semibold text-zinc-900">
-                              {formatSom(o.amount)}
-                            </span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="border border-zinc-200 rounded-xl overflow-hidden">
-                    <div className="px-3.5 py-2.5 bg-zinc-50 border-b border-zinc-200 font-semibold text-zinc-900 flex items-center justify-between">
-                      <span>Amaliyotlar ({selectedUserDetail.transactions.length})</span>
-                      <span className="text-[10px] text-zinc-400">Batafsil uchun bosing</span>
-                    </div>
-                    <div className="divide-y divide-zinc-100 max-h-44 overflow-y-auto">
-                      {selectedUserDetail.transactions.length === 0 ? (
-                        <div className="p-4 text-center text-zinc-400">Amaliyotlar yo‘q</div>
-                      ) : (
-                        selectedUserDetail.transactions.map((t) => (
-                          <button
-                            type="button"
-                            key={t.id}
-                            onClick={() => setSelectedAdminTx(t)}
-                            className="w-full px-3.5 py-2.5 flex justify-between gap-2 text-left hover:bg-zinc-50 transition-colors"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-zinc-900 font-medium truncate">{t.title}</div>
-                              <div className="text-[11px] text-zinc-500">
-                                {t.method} · {t.date}
-                              </div>
-                            </div>
-                            <span
-                              className={`font-mono tabular-nums font-semibold shrink-0 ${
-                                t.amount >= 0 ? 'text-emerald-700' : 'text-zinc-700'
-                              }`}
-                            >
-                              {t.amount >= 0 ? `+${formatSom(t.amount)}` : formatSom(t.amount)}
-                            </span>
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* ============================================================
           MODAL: BALANCE ADJUSTMENT
@@ -6366,7 +7049,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => setBalanceOp('add')}
+                  onClick={() => {
+                    setBalanceOp('add');
+                    setBalanceAskRevenuePrompt(false);
+                  }}
                   className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
                     balanceOp === 'add'
                       ? 'bg-emerald-50 border-emerald-600 text-emerald-800'
@@ -6377,7 +7063,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setBalanceOp('sub')}
+                  onClick={() => {
+                    setBalanceOp('sub');
+                    setBalanceAskRevenuePrompt(false);
+                  }}
                   className={`py-2 px-3 rounded-xl border text-xs font-semibold transition-colors ${
                     balanceOp === 'sub'
                       ? 'bg-red-50 border-red-600 text-red-700'
@@ -6411,6 +7100,62 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
+              {balanceOp === 'add' && (
+                <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 space-y-2.5">
+                  <div className="text-xs font-semibold text-zinc-900">
+                    Ushbu summani daromadlar hisobotiga qo‘shaymi?
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBalanceAddToRevenue('yes');
+                        setBalanceAskRevenuePrompt(false);
+                      }}
+                      className={`py-2 px-2.5 rounded-xl border text-[11px] font-semibold transition-colors ${
+                        balanceAddToRevenue === 'yes'
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50'
+                      }`}
+                    >
+                      Ha, daromadga qo‘shish
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setBalanceAddToRevenue('no');
+                        setBalanceAskRevenuePrompt(false);
+                      }}
+                      className={`py-2 px-2.5 rounded-xl border text-[11px] font-semibold transition-colors ${
+                        balanceAddToRevenue === 'no'
+                          ? 'bg-zinc-900 border-zinc-900 text-white'
+                          : 'bg-white border-zinc-200 text-zinc-700 hover:bg-zinc-50'
+                      }`}
+                    >
+                      Yo‘q, faqat balans
+                    </button>
+                  </div>
+                  {balanceAddToRevenue === 'yes' && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      {["Karta o'tkazma", 'Naqd', "Click / Payme qo'lda"].map((mth) => (
+                        <button
+                          key={mth}
+                          type="button"
+                          onClick={() => setBalanceRevenueMethod(mth)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
+                            balanceRevenueMethod === mth
+                              ? 'bg-emerald-100 border-emerald-500 text-emerald-900'
+                              : 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                          }`}
+                        >
+                          {mth}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-1.5">
                 <label className="block text-xs font-medium text-zinc-700">
                   Izoh (audit jurnaliga yoziladi)
@@ -6419,7 +7164,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   type="text"
                   value={balanceReason}
                   onChange={(e) => setBalanceReason(e.target.value)}
-                  placeholder="Masalan: TolovGo orqali qo'lda tasdiqlandi"
+                  placeholder="Masalan: Kartadan tashlab berdi"
                   className="w-full text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-xl px-3.5 py-2.5 outline-none"
                 />
               </div>
@@ -6434,14 +7179,41 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <span>Foydalanuvchiga Telegram bot orqali xabar yuborish</span>
               </label>
 
-              <button
-                type="submit"
-                disabled={balanceSubmitting}
-                className="w-full py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-55 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
-              >
-                {balanceSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Tasdiqlash</span>
-              </button>
+              {balanceOp === 'add' && balanceAskRevenuePrompt ? (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
+                  <div className="text-xs font-semibold text-amber-950">
+                    Mijoz balansiga +{formatSom(Math.round(Number(balanceAmountText.replace(/\D/g, '')) || 0))} qo‘shilmoqda. Daromadlarga ham qo‘shaymi?
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={balanceSubmitting}
+                      onClick={() => void executeBalanceAdjust(true)}
+                      className="py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                    >
+                      {balanceSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                      <span>Ha, daromadga qo‘shish</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={balanceSubmitting}
+                      onClick={() => void executeBalanceAdjust(false)}
+                      className="py-2 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                    >
+                      <span>Yo‘q, faqat balansga</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={balanceSubmitting}
+                  className="w-full py-2.5 px-4 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-55 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                >
+                  {balanceSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Tasdiqlash</span>
+                </button>
+              )}
             </form>
           </div>
         </div>
@@ -6499,6 +7271,184 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               >
                 Yopish
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Project Content Preview Modal */}
+      {previewProjectData && (
+        <div
+          className="fixed inset-0 z-55 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => setPreviewProjectData(null)}
+        >
+          <div
+            className="w-full max-w-3xl max-h-[88vh] bg-white border border-zinc-200 rounded-2xl overflow-hidden flex flex-col shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-3.5 border-b border-zinc-200 flex items-center justify-between gap-3 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-semibold text-zinc-900 truncate">
+                  {previewProjectData.title}
+                </h3>
+                <p className="text-[11px] font-mono text-zinc-500 mt-0.5">
+                  {previewProjectData.mode.toUpperCase()} ·{' '}
+                  {previewProjectData.mode === 'pptx'
+                    ? `${previewProjectData.pptxPages.length} slayd`
+                    : previewProjectData.mode === 'pdf'
+                      ? `${previewProjectData.pdfPages.length} sahifa`
+                      : 'Word hujjat'}
+                  {previewProjectOwnerId ? ` · ID: ${previewProjectOwnerId}` : ''}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                {previewProjectOwnerId && (
+                  <button
+                    type="button"
+                    disabled={sendingBotProjectId === previewProjectData.id}
+                    onClick={() =>
+                      void handleAdminSendProjectToBot(
+                        previewProjectOwnerId,
+                        previewProjectData.id,
+                        previewProjectData.title,
+                        previewProjectData
+                      )
+                    }
+                    className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-sky-700 text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    {sendingBotProjectId === previewProjectData.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    <span>Botga yuborish</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={downloadingProjectId === previewProjectData.id}
+                  onClick={async () => {
+                    setDownloadingProjectId(previewProjectData.id);
+                    try {
+                      const exported = await exportCloudProjectForAdmin(
+                        previewProjectData,
+                        previewProjectData.title,
+                        true
+                      );
+                      onNotify('ok', `"${exported.fileName}" yuklab olindi.`);
+                    } catch {
+                      onNotify('err', 'Loyihani yuklab olishda xatolik.');
+                    } finally {
+                      setDownloadingProjectId(null);
+                    }
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  {downloadingProjectId === previewProjectData.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Download className="w-3.5 h-3.5" />
+                  )}
+                  <span>Yuklab olish</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewProjectData(null)}
+                  className="p-1.5 text-zinc-400 hover:text-zinc-900 rounded-lg"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-3 bg-zinc-50 text-xs">
+              {previewProjectData.mode === 'word' ? (
+                <div className="bg-white border border-zinc-200 rounded-xl p-5 space-y-2.5 text-zinc-800 leading-relaxed whitespace-pre-wrap">
+                  {(() => {
+                    const doc = new DOMParser().parseFromString(
+                      previewProjectData.wordDoc?.html || '',
+                      'text/html'
+                    );
+                    const blocks = Array.from(doc.body.querySelectorAll('h1,h2,h3,p,li'));
+                    if (blocks.length === 0) {
+                      return doc.body.textContent || 'Hujjat matni bo‘sh.';
+                    }
+                    return blocks.map((el, idx) => {
+                      const txt = (el.textContent || '').trim();
+                      if (!txt) return null;
+                      const tag = el.tagName.toLowerCase();
+                      if (tag === 'h1') {
+                        return (
+                          <div key={idx} className="text-base font-bold text-zinc-900 pt-2">
+                            {txt}
+                          </div>
+                        );
+                      }
+                      if (tag === 'h2' || tag === 'h3') {
+                        return (
+                          <div key={idx} className="text-sm font-semibold text-zinc-900 pt-1">
+                            {txt}
+                          </div>
+                        );
+                      }
+                      if (tag === 'li') {
+                        return (
+                          <div key={idx} className="pl-4 text-zinc-700">
+                            • {txt}
+                          </div>
+                        );
+                      }
+                      return (
+                        <p key={idx} className="text-zinc-700">
+                          {txt}
+                        </p>
+                      );
+                    });
+                  })()}
+                </div>
+              ) : (
+                (previewProjectData.mode === 'pdf'
+                  ? previewProjectData.pdfPages
+                  : previewProjectData.pptxPages
+                ).map((page, idx) => {
+                  const texts = (page.elements || [])
+                    .filter((el) => el.type === 'text' && el.text && el.text.trim())
+                    .map((el) => el.text!.trim());
+                  const imgCount = (page.elements || []).filter((el) => el.type === 'image').length;
+                  return (
+                    <div
+                      key={page.id || idx}
+                      className="bg-white border border-zinc-200 rounded-xl p-4 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-bold text-red-600">
+                          {idx + 1}-{previewProjectData.mode === 'pdf' ? 'sahifa' : 'slayd'}
+                          {page.title ? ` · ${page.title}` : ''}
+                        </span>
+                        {imgCount > 0 && (
+                          <span className="text-[11px] font-mono text-zinc-500">
+                            {imgCount} ta rasm
+                          </span>
+                        )}
+                      </div>
+                      {texts.length === 0 ? (
+                        <div className="text-zinc-400 italic">Matn elementlari yo‘q</div>
+                      ) : (
+                        <div className="space-y-1.5 text-zinc-800">
+                          {texts.map((t, tIdx) => (
+                            <div
+                              key={tIdx}
+                              className={tIdx === 0 ? 'font-semibold text-zinc-900' : 'text-zinc-700 whitespace-pre-wrap'}
+                            >
+                              {t}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>

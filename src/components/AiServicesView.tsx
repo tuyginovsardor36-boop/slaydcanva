@@ -513,7 +513,8 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
         if (isCancelled) throw new Error("So'rov bekor qilindi.");
         const ctrl = new AbortController();
         activeControllerRef.current = ctrl;
-        const timer = window.setTimeout(() => ctrl.abort(), 75_000);
+        const timeoutMs = bodyPayload.wordChunk ? 95_000 : 75_000;
+        const timer = window.setTimeout(() => ctrl.abort(), timeoutMs);
         try {
           const response = await fetch('/api/ai/generate', {
             method: 'POST',
@@ -563,11 +564,11 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
     };
 
     const normalizeChapterBucket = (code?: string, idx = 0): string => {
-      const c = String(code || '').trim().toUpperCase();
-      if (/^IV\b|^4\b|^4[-\s.]/.test(c)) return '4';
-      if (/^III\b|^3\b|^3[-\s.]/.test(c)) return '3';
-      if (/^II\b|^2\b|^2[-\s.]/.test(c)) return '2';
-      if (/^I\b|^1\b|^1[-\s.]/.test(c)) return '1';
+      const c = String(code || '').trim().toUpperCase().replace(/\s+/g, ' ');
+      if (/^(?:IV|4)(?:\b|[-\s.]|$)|(?:BOB|QISM)\s*(?:IV|4)\b/.test(c)) return '4';
+      if (/^(?:III|3)(?:\b|[-\s.]|$)|(?:BOB|QISM)\s*(?:III|3)\b/.test(c)) return '3';
+      if (/^(?:II|2)(?:\b|[-\s.]|$)|(?:BOB|QISM)\s*(?:II|2)\b/.test(c)) return '2';
+      if (/^(?:I|1)(?:\b|[-\s.]|$)|(?:BOB|QISM)\s*(?:I|1)\b/.test(c)) return '1';
       return `idx_${idx}_${c}`;
     };
 
@@ -1146,7 +1147,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
                   <BookOpen className="w-3.5 h-3.5" />
                   <span>{tool.shortTitle}</span>
                   <span className={`font-mono tabular-nums text-[11px] ${active ? 'text-zinc-300' : 'text-zinc-500'}`}>
-                    ({formatSom(effectivePricing.services[tool.id].basePrice)})
+                    ({formatSom(effectivePricing.services[tool.id]?.basePrice ?? 0)})
                   </span>
                 </button>
               );

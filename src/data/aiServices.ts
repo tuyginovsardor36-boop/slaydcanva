@@ -2,7 +2,7 @@ import { AcademicWordStyle, AiServiceId, WorkspaceMode } from '../types/editor';
 
 export interface AiServiceDefinition {
   id: AiServiceId;
-  category: 'slides' | 'independent_work' | 'course_work' | 'essay_article' | 'tools';
+  category: 'slides' | 'teacher_pack' | 'independent_work' | 'course_work' | 'essay_article' | 'tools';
   title: string;
   shortTitle: string;
   subtitle: string;
@@ -45,6 +45,17 @@ export const AI_SERVICES: AiServiceDefinition[] = [
     price: 3000,
     targetMode: 'pptx',
     badgeColor: '#DC2626',
+  },
+  {
+    id: 'teacher_lesson_pack',
+    category: 'teacher_pack',
+    title: "O'qituvchi To'plami",
+    shortTitle: "O'qituvchi To'plami",
+    subtitle: "45 daqiqalik dars konspekti/ishlanmasi, dars slaydlari va 5 ta nazorat testi",
+    formatLabel: 'DOCX · PPTX',
+    price: 5000,
+    targetMode: 'word',
+    badgeColor: '#059669',
   },
   {
     id: 'independent_work_word',
@@ -104,7 +115,7 @@ export const AI_SERVICES: AiServiceDefinition[] = [
 ];
 
 export interface PrimaryServiceGroup {
-  id: 'slides' | 'independent_work' | 'course_work' | 'essay_article';
+  id: 'slides' | 'teacher_pack' | 'independent_work' | 'course_work' | 'essay_article';
   title: string;
   subtitle: string;
   formatLabel: string;
@@ -120,6 +131,14 @@ export const PRIMARY_SERVICE_GROUPS: PrimaryServiceGroup[] = [
     formatLabel: 'PPTX · PDF',
     defaultServiceId: 'academic_wave_pptx',
     accentColor: '#DC2626',
+  },
+  {
+    id: 'teacher_pack',
+    title: "O'qituvchi",
+    subtitle: "Konspekt + Slayd + Test",
+    formatLabel: 'DOCX · PPTX',
+    defaultServiceId: 'teacher_lesson_pack',
+    accentColor: '#059669',
   },
   {
     id: 'independent_work',

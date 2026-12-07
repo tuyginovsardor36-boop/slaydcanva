@@ -3,6 +3,7 @@ import {
   AdminAuditRow,
   AdminOrderRow,
   AdminOverviewStats,
+  AdminProjectRow,
   AdminUserDetailPayload,
   AdminUserRow,
   AppPricingSettings,
@@ -17,6 +18,7 @@ import {
   ManagerRecord,
   MandatoryChannelPublic,
   MandatoryChannelRecord,
+  ManualRevenueRow,
   ProjectSummary,
   PromoCodeRow,
   SecurityLogRow,
@@ -75,19 +77,6 @@ export function getTelegramAuthHeaders(sessionToken?: string | null): Record<str
   return headers;
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const base64 = result.includes(',') ? result.split(',').pop() || '' : '';
-      resolve(base64);
-    };
-    reader.onerror = () => reject(new Error('Failed to encode file'));
-    reader.readAsDataURL(blob);
-  });
-}
-
 export async function saveAndSendUserFile(params: {
   blob: Blob;
   fileName: string;
@@ -118,23 +107,27 @@ export async function saveAndSendUserFile(params: {
     };
   }
   try {
-    const fileBase64 = await blobToBase64(params.blob);
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/octet-stream',
+      'X-File-Name': encodeURIComponent(params.fileName),
+      'X-Send-Telegram': params.sendToTelegram !== false ? 'true' : 'false',
+      'X-Force-Telegram': params.forceTelegram === true ? 'true' : 'false',
+      ...getTelegramAuthHeaders(params.sessionToken),
+    };
+    if (params.caption) {
+      headers['X-File-Caption'] = encodeURIComponent(params.caption);
+    }
+    if (params.serviceId) {
+      headers['X-Service-Id'] = encodeURIComponent(params.serviceId);
+    }
+    if (params.serviceTitle) {
+      headers['X-Service-Title'] = encodeURIComponent(params.serviceTitle);
+    }
     const res = await fetch('/api/files/save', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        ...getTelegramAuthHeaders(params.sessionToken),
-      },
-      body: JSON.stringify({
-        fileName: params.fileName,
-        fileBase64,
-        caption: params.caption,
-        serviceId: params.serviceId,
-        serviceTitle: params.serviceTitle,
-        sendToTelegram: params.sendToTelegram !== false,
-        force: params.forceTelegram === true,
-      }),
+      headers,
+      body: params.blob,
     });
     const data = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
@@ -643,6 +636,7 @@ export interface AdminOverviewPayload {
   permissions?: ManagerPermission[];
   overview: AdminOverviewStats;
   orders: AdminOrderRow[];
+  manualRevenues?: ManualRevenueRow[];
   auditLogs: AdminAuditRow[];
   pricing: AppPricingSettings;
   tolovgoMode: TolovgoPaymentMode;
@@ -867,8 +861,9 @@ export async function adminAdjustUserBalance(
   targetTelegramId: string,
   delta: number,
   reason: string,
-  notify = true
-): Promise<{ ok: boolean; balance?: number; error?: string }> {
+  notify = true,
+  options?: { addToRevenue?: boolean; paymentMethod?: string }
+): Promise<{ ok: boolean; balance?: number; addedToRevenue?: boolean; error?: string }> {
   const res = await fetch(`/api/admin/users/${encodeURIComponent(targetTelegramId)}/balance`, {
     method: 'POST',
     credentials: 'same-origin',
@@ -876,11 +871,85 @@ export async function adminAdjustUserBalance(
       'Content-Type': 'application/json',
       ...getAdminHeaders(sessionToken, adminToken),
     },
-    body: JSON.stringify({ delta, reason, notify }),
+    body: JSON.stringify({
+      delta,
+      reason,
+      notify,
+      addToRevenue: Boolean(options?.addToRevenue),
+      paymentMethod: options?.paymentMethod,
+    }),
   });
-  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; balance?: number; error?: string };
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    balance?: number;
+    addedToRevenue?: boolean;
+    error?: string;
+  };
   if (!res.ok) return { ok: false, error: data.error || "Balansni o'zgartirib bo'lmadi." };
-  return { ok: true, balance: data.balance };
+  return { ok: true, balance: data.balance, addedToRevenue: data.addedToRevenue };
+}
+
+export async function adminListManualRevenues(
+  sessionToken: string,
+  adminToken: string
+): Promise<{ revenues: ManualRevenueRow[]; error?: string }> {
+  const res = await fetch('/api/admin/revenues', {
+    credentials: 'same-origin',
+    headers: getAdminHeaders(sessionToken, adminToken),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    revenues?: ManualRevenueRow[];
+    error?: string;
+  };
+  if (!res.ok) return { revenues: [], error: data.error };
+  return { revenues: Array.isArray(data.revenues) ? data.revenues : [] };
+}
+
+export async function adminAddManualRevenue(
+  sessionToken: string,
+  adminToken: string,
+  payload: {
+    amount: number;
+    method: string;
+    telegramId?: string;
+    payerLabel?: string;
+    note?: string;
+    creditBalance?: boolean;
+    notify?: boolean;
+  }
+): Promise<{ ok: boolean; revenue?: ManualRevenueRow; balance?: number; error?: string }> {
+  const res = await fetch('/api/admin/revenues', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAdminHeaders(sessionToken, adminToken),
+    },
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    revenue?: ManualRevenueRow;
+    balance?: number;
+    error?: string;
+  };
+  if (!res.ok) return { ok: false, error: data.error || "Daromadni qo'shib bo'lmadi." };
+  return { ok: true, revenue: data.revenue, balance: data.balance };
+}
+
+export async function adminDeleteManualRevenue(
+  sessionToken: string,
+  adminToken: string,
+  id: string
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await fetch(`/api/admin/revenues/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+    headers: getAdminHeaders(sessionToken, adminToken),
+  });
+  const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+  if (!res.ok) return { ok: false, error: data.error || "Yozuvni o'chirib bo'lmadi." };
+  return { ok: true };
 }
 
 export async function adminSetUserBanned(
@@ -1364,6 +1433,172 @@ export async function adminFetchFileBlob(
     }
     const blob = await res.blob();
     return { ok: true, blob };
+  } catch {
+    return { ok: false, error: "Server bilan bog'lanishda xatolik." };
+  }
+}
+
+export async function adminListAllProjects(
+  sessionToken: string,
+  adminToken: string,
+  query = '',
+  mode = 'all'
+): Promise<{ ok: boolean; projects: AdminProjectRow[]; error?: string }> {
+  try {
+    const qs = new URLSearchParams();
+    if (query.trim()) qs.set('q', query.trim());
+    if (mode && mode !== 'all') qs.set('mode', mode);
+    const res = await fetch(`/api/admin/projects?${qs.toString()}`, {
+      credentials: 'same-origin',
+      headers: getAdminHeaders(sessionToken, adminToken),
+    });
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      projects?: AdminProjectRow[];
+      error?: string;
+    };
+    if (!res.ok) return { ok: false, projects: [], error: data.error || 'Loyihalar yuklanmadi.' };
+    return { ok: true, projects: Array.isArray(data.projects) ? data.projects : [] };
+  } catch {
+    return { ok: false, projects: [], error: "Server bilan bog'lanishda xatolik." };
+  }
+}
+
+export async function adminGetUserProject(
+  telegramId: string,
+  projectId: string,
+  sessionToken: string,
+  adminToken: string
+): Promise<{ ok: boolean; project?: CloudProjectData; error?: string }> {
+  try {
+    const res = await fetch(
+      `/api/admin/users/${encodeURIComponent(telegramId)}/projects/${encodeURIComponent(projectId)}`,
+      {
+        credentials: 'same-origin',
+        headers: getAdminHeaders(sessionToken, adminToken),
+      }
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      project?: CloudProjectData;
+      error?: string;
+    };
+    if (!res.ok || !data.project) {
+      return { ok: false, error: data.error || 'Loyiha topilmadi.' };
+    }
+    return { ok: true, project: data.project };
+  } catch {
+    return { ok: false, error: "Server bilan bog'lanishda xatolik." };
+  }
+}
+
+export async function adminSendUserFileToTelegram(
+  telegramId: string,
+  fileId: string,
+  sessionToken: string,
+  adminToken: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch(
+      `/api/admin/users/${encodeURIComponent(telegramId)}/files/${encodeURIComponent(fileId)}/send-telegram`,
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: getAdminHeaders(sessionToken, adminToken),
+      }
+    );
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok) return { ok: false, error: data.error || 'Botga yuborib bo‘lmadi.' };
+    return { ok: true };
+  } catch {
+    return { ok: false, error: "Server bilan bog'lanishda xatolik." };
+  }
+}
+
+export async function adminSendProjectBlobToUserTelegram(params: {
+  telegramId: string;
+  blob: Blob;
+  fileName: string;
+  caption?: string;
+  serviceTitle?: string;
+  sessionToken: string;
+  adminToken: string;
+}): Promise<{ ok: boolean; file?: UserFileRecord; sentToTelegram?: boolean; telegramError?: string; error?: string }> {
+  if (params.blob.size > MAX_TELEGRAM_FILE_BYTES) {
+    return { ok: false, error: 'Fayl hajmi 15 MB dan oshib ketdi.' };
+  }
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/octet-stream',
+      'X-File-Name': encodeURIComponent(params.fileName),
+      ...getAdminHeaders(params.sessionToken, params.adminToken),
+    };
+    if (params.caption) headers['X-File-Caption'] = encodeURIComponent(params.caption);
+    if (params.serviceTitle) headers['X-Service-Title'] = encodeURIComponent(params.serviceTitle);
+    const res = await fetch(
+      `/api/admin/users/${encodeURIComponent(params.telegramId)}/send-file`,
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers,
+        body: params.blob,
+      }
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      file?: UserFileRecord;
+      sentToTelegram?: boolean;
+      telegramError?: string;
+      error?: string;
+    };
+    if (!res.ok) return { ok: false, error: data.error || 'Faylni botga yuborib bo‘lmadi.' };
+    return {
+      ok: true,
+      file: data.file,
+      sentToTelegram: Boolean(data.sentToTelegram),
+      telegramError: data.telegramError,
+    };
+  } catch {
+    return { ok: false, error: "Server bilan bog'lanishda xatolik." };
+  }
+}
+
+export async function adminImpersonateUser(
+  telegramId: string,
+  sessionToken: string,
+  adminToken: string
+): Promise<{
+  ok: boolean;
+  user?: TelegramUser;
+  sessionToken?: string;
+  account?: TelegramAccountResponse;
+  error?: string;
+}> {
+  try {
+    const res = await fetch(
+      `/api/admin/users/${encodeURIComponent(telegramId)}/impersonate`,
+      {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: getAdminHeaders(sessionToken, adminToken),
+      }
+    );
+    const data = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      user?: TelegramUser;
+      sessionToken?: string;
+      account?: TelegramAccountResponse;
+      error?: string;
+    };
+    if (!res.ok || !data.user || !data.sessionToken) {
+      return { ok: false, error: data.error || 'Mijoz hisobiga kirib bo‘lmadi.' };
+    }
+    return {
+      ok: true,
+      user: data.user,
+      sessionToken: data.sessionToken,
+      account: data.account,
+    };
   } catch {
     return { ok: false, error: "Server bilan bog'lanishda xatolik." };
   }
@@ -1887,7 +2122,13 @@ export async function adminUpsertMandatoryChannel(
     enabled: boolean;
     priority: number;
   }
-): Promise<{ ok: boolean; channels?: MandatoryChannelRecord[]; error?: string }> {
+): Promise<{
+  ok: boolean;
+  channels?: MandatoryChannelRecord[];
+  checkOk?: boolean;
+  checkMessage?: string;
+  error?: string;
+}> {
   const res = await fetch('/api/admin/channels', {
     method: 'POST',
     credentials: 'same-origin',
@@ -1900,10 +2141,17 @@ export async function adminUpsertMandatoryChannel(
   const data = (await res.json().catch(() => ({}))) as {
     ok?: boolean;
     channels?: MandatoryChannelRecord[];
+    checkOk?: boolean;
+    checkMessage?: string;
     error?: string;
   };
   if (!res.ok) return { ok: false, error: data.error || 'Kanal saqlanmadi.' };
-  return { ok: true, channels: Array.isArray(data.channels) ? data.channels : [] };
+  return {
+    ok: true,
+    channels: Array.isArray(data.channels) ? data.channels : [],
+    checkOk: typeof data.checkOk === 'boolean' ? data.checkOk : undefined,
+    checkMessage: typeof data.checkMessage === 'string' ? data.checkMessage : undefined,
+  };
 }
 
 export async function adminTestMandatoryChannel(

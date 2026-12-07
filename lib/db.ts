@@ -63,10 +63,17 @@ export interface DbProjectSummary {
   updatedAt: number;
 }
 
+export interface AdminProjectRow extends DbProjectSummary {
+  telegramId: string;
+  userFirstName?: string;
+  userUsername?: string;
+}
+
 export interface ServicePricingConfig {
   academic_wave_pptx: { basePrice: number; baseLimit: number; extraStepPrice: number };
   white_card_pptx: { basePrice: number; baseLimit: number; extraStepPrice: number };
   ai_canvas_design: { basePrice: number; baseLimit: number; extraStepPrice: number };
+  teacher_lesson_pack?: { basePrice: number; baseLimit: number; extraStepPrice: number };
   independent_work_word: { basePrice: number; baseLimit: number; extraStepPrice: number };
   course_work_word: { basePrice: number; baseLimit: number; extraStepPrice: number };
   essay_article_word: { basePrice: number; baseLimit: number; extraStepPrice: number };
@@ -128,6 +135,25 @@ export interface AdminOverviewStats {
   unresolvedSecurityLogs: number;
   todayRevenue: number;
   todayNewUsers: number;
+  tolovgoRevenue?: number;
+  manualRevenue?: number;
+  manualRevenueCount?: number;
+  todayManualRevenue?: number;
+}
+
+export interface DbManualRevenueRow {
+  id: string;
+  orderId: string;
+  telegramId?: string;
+  payerLabel?: string;
+  firstName?: string;
+  username?: string;
+  amount: number;
+  method: string;
+  note: string;
+  addedBy: string;
+  balanceCredited: boolean;
+  createdAt: number;
 }
 
 export type DbManagerPermission =
@@ -267,6 +293,7 @@ export const DEFAULT_PRICING_SETTINGS: AppPricingSettings = {
     academic_wave_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
     white_card_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
     ai_canvas_design: { basePrice: 3000, baseLimit: 3, extraStepPrice: 500 },
+    teacher_lesson_pack: { basePrice: 5000, baseLimit: 7, extraStepPrice: 500 },
     independent_work_word: { basePrice: 5000, baseLimit: 2, extraStepPrice: 1500 },
     course_work_word: { basePrice: 9000, baseLimit: 3, extraStepPrice: 2000 },
     essay_article_word: { basePrice: 4000, baseLimit: 1, extraStepPrice: 1000 },
@@ -406,6 +433,26 @@ export async function ensureDbSchema(): Promise<boolean> {
       await sql`
         CREATE INDEX IF NOT EXISTS idx_payment_orders_created
         ON payment_orders (created_at DESC)
+      `;
+
+      await sql`
+        CREATE TABLE IF NOT EXISTS manual_revenues (
+          id TEXT PRIMARY KEY,
+          order_id TEXT NOT NULL,
+          telegram_id TEXT,
+          payer_label TEXT,
+          amount INTEGER NOT NULL,
+          method TEXT NOT NULL DEFAULT 'Karta o''tkazma',
+          note TEXT NOT NULL DEFAULT '',
+          added_by TEXT NOT NULL,
+          balance_credited BOOLEAN NOT NULL DEFAULT FALSE,
+          created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+
+      await sql`
+        CREATE INDEX IF NOT EXISTS idx_manual_revenues_created
+        ON manual_revenues (created_at DESC)
       `;
 
       await sql`
@@ -1207,6 +1254,8 @@ export async function dbAdminAdjustBalance(params: {
   delta: number;
   reason: string;
   dateLabel: string;
+  txMethod?: string;
+  externalOrderId?: string | null;
 }): Promise<{ balance: number; chatId: string } | null> {
   const sql = getSql();
   if (!sql || !(await ensureDbSchema())) return null;
@@ -1227,15 +1276,18 @@ export async function dbAdminAdjustBalance(params: {
     if (!updated[0]) return null;
 
     const txId = `adm_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const txMethod = (params.txMethod || 'Admin').slice(0, 60);
+    const extId = params.externalOrderId ? params.externalOrderId.slice(0, 80) : null;
     await sql`
-      INSERT INTO transactions (id, telegram_id, title, method, amount, date_label)
+      INSERT INTO transactions (id, telegram_id, title, method, amount, date_label, external_order_id)
       VALUES (
         ${txId},
         ${params.targetTelegramId},
         ${params.reason.slice(0, 140)},
-        ${'Admin'},
+        ${txMethod},
         ${safeDelta},
-        ${params.dateLabel}
+        ${params.dateLabel},
+        ${extId}
       )
     `;
 
@@ -1254,6 +1306,201 @@ export async function dbAdminAdjustBalance(params: {
     };
   } catch (err) {
     console.error('[Neon dbAdminAdjustBalance Error]', err);
+    return null;
+  }
+}
+
+export async function dbRecordManualRevenue(params: {
+  id?: string;
+  orderId: string;
+  telegramId?: string | null;
+  payerLabel?: string | null;
+  amount: number;
+  method: string;
+  note: string;
+  addedBy: string;
+  balanceCredited: boolean;
+}): Promise<DbManualRevenueRow | null> {
+  const sql = getSql();
+  if (!sql || !(await ensureDbSchema())) return null;
+
+  const safeAmount = Math.round(params.amount);
+  if (safeAmount <= 0) return null;
+
+  const id =
+    params.id ||
+    `mrev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const safeOrderId = params.orderId.slice(0, 80);
+  const safeTid = params.telegramId?.trim() ? params.telegramId.trim().slice(0, 40) : null;
+  const safePayer = params.payerLabel?.trim() ? params.payerLabel.trim().slice(0, 80) : null;
+  const safeMethod = (params.method || "Karta o'tkazma").trim().slice(0, 60);
+  const safeNote = (params.note || '').trim().slice(0, 200);
+  const safeActor = params.addedBy.trim().slice(0, 40);
+
+  try {
+    const rows = (await sql`
+      INSERT INTO manual_revenues (
+        id, order_id, telegram_id, payer_label, amount, method, note, added_by, balance_credited
+      )
+      VALUES (
+        ${id},
+        ${safeOrderId},
+        ${safeTid},
+        ${safePayer},
+        ${safeAmount},
+        ${safeMethod},
+        ${safeNote},
+        ${safeActor},
+        ${params.balanceCredited}
+      )
+      RETURNING
+        id,
+        order_id,
+        telegram_id,
+        payer_label,
+        amount,
+        method,
+        note,
+        added_by,
+        balance_credited,
+        EXTRACT(EPOCH FROM created_at) * 1000 AS created_ms
+    `) as Array<Record<string, unknown>>;
+
+    await sql`
+      INSERT INTO payment_orders (
+        order_id, telegram_id, chat_id, amount, pay_url, method, status, is_test, credited
+      )
+      VALUES (
+        ${safeOrderId},
+        ${safeTid},
+        ${safeTid},
+        ${safeAmount},
+        ${''},
+        ${safeMethod},
+        ${'paid'},
+        ${false},
+        ${params.balanceCredited}
+      )
+      ON CONFLICT (order_id) DO NOTHING
+    `;
+
+    const r = rows[0];
+    if (!r) return null;
+
+    let firstName: string | undefined;
+    let username: string | undefined;
+    if (safeTid) {
+      const uRows = (await sql`
+        SELECT first_name, username FROM users WHERE telegram_id = ${safeTid} LIMIT 1
+      `) as Array<Record<string, unknown>>;
+      if (uRows[0]) {
+        firstName = uRows[0].first_name ? String(uRows[0].first_name) : undefined;
+        username = uRows[0].username ? String(uRows[0].username) : undefined;
+      }
+    }
+
+    return {
+      id: String(r.id),
+      orderId: String(r.order_id),
+      telegramId: r.telegram_id ? String(r.telegram_id) : undefined,
+      payerLabel: r.payer_label ? String(r.payer_label) : undefined,
+      firstName,
+      username,
+      amount: Number(r.amount) || 0,
+      method: String(r.method || "Karta o'tkazma"),
+      note: String(r.note || ''),
+      addedBy: String(r.added_by),
+      balanceCredited: Boolean(r.balance_credited),
+      createdAt: Number(r.created_ms) || Date.now(),
+    };
+  } catch (err) {
+    console.error('[Neon dbRecordManualRevenue Error]', err);
+    return null;
+  }
+}
+
+export async function dbListManualRevenues(limit = 150): Promise<DbManualRevenueRow[] | null> {
+  const sql = getSql();
+  if (!sql || !(await ensureDbSchema())) return null;
+
+  try {
+    const rows = (await sql`
+      SELECT
+        mr.id,
+        mr.order_id,
+        mr.telegram_id,
+        mr.payer_label,
+        u.first_name,
+        u.username,
+        mr.amount,
+        mr.method,
+        mr.note,
+        mr.added_by,
+        mr.balance_credited,
+        EXTRACT(EPOCH FROM mr.created_at) * 1000 AS created_ms
+      FROM manual_revenues mr
+      LEFT JOIN users u ON u.telegram_id = mr.telegram_id
+      ORDER BY mr.created_at DESC
+      LIMIT ${limit}
+    `) as Array<Record<string, unknown>>;
+
+    return rows.map((r) => ({
+      id: String(r.id),
+      orderId: String(r.order_id),
+      telegramId: r.telegram_id ? String(r.telegram_id) : undefined,
+      payerLabel: r.payer_label ? String(r.payer_label) : undefined,
+      firstName: r.first_name ? String(r.first_name) : undefined,
+      username: r.username ? String(r.username) : undefined,
+      amount: Number(r.amount) || 0,
+      method: String(r.method || "Karta o'tkazma"),
+      note: String(r.note || ''),
+      addedBy: String(r.added_by),
+      balanceCredited: Boolean(r.balance_credited),
+      createdAt: Number(r.created_ms) || Date.now(),
+    }));
+  } catch (err) {
+    console.error('[Neon dbListManualRevenues Error]', err);
+    return null;
+  }
+}
+
+export async function dbDeleteManualRevenue(
+  id: string,
+  actorId: string
+): Promise<{ ok: boolean; orderId?: string; amount?: number } | null> {
+  const sql = getSql();
+  if (!sql || !(await ensureDbSchema())) return null;
+
+  try {
+    const deleted = (await sql`
+      DELETE FROM manual_revenues
+      WHERE id = ${id}
+      RETURNING order_id, amount, telegram_id, method
+    `) as Array<Record<string, unknown>>;
+
+    if (!deleted[0]) return { ok: false };
+
+    const orderId = String(deleted[0].order_id || '');
+    const amount = Number(deleted[0].amount) || 0;
+    if (orderId.startsWith('MAN_')) {
+      await sql`
+        DELETE FROM payment_orders
+        WHERE order_id = ${orderId} AND order_id LIKE 'MAN_%'
+      `;
+    }
+
+    await dbAppendAuditLog({
+      id: `aud_del_mrev_${Date.now().toString(36)}`,
+      actorId,
+      action: 'manual_revenue_deleted',
+      targetId: deleted[0].telegram_id ? String(deleted[0].telegram_id) : undefined,
+      amount,
+      details: `Qo'lda daromad yozuvi o'chirildi (${String(deleted[0].method || '')} · #${orderId})`,
+    });
+
+    return { ok: true, orderId, amount };
+  } catch (err) {
+    console.error('[Neon dbDeleteManualRevenue Error]', err);
     return null;
   }
 }
@@ -1490,8 +1737,17 @@ export async function dbGetAdminOverview(): Promise<AdminOverviewStats | null> {
       SELECT
         COUNT(*) FILTER (WHERE status = 'paid' AND is_test = FALSE)::int AS total_paid_orders,
         COALESCE(SUM(amount) FILTER (WHERE status = 'paid' AND is_test = FALSE), 0)::bigint AS total_paid_revenue,
-        COALESCE(SUM(amount) FILTER (WHERE status = 'paid' AND is_test = FALSE AND updated_at >= NOW() - INTERVAL '24 hours'), 0)::bigint AS today_revenue
+        COALESCE(SUM(amount) FILTER (WHERE status = 'paid' AND is_test = FALSE AND updated_at >= NOW() - INTERVAL '24 hours'), 0)::bigint AS today_revenue,
+        COALESCE(SUM(amount) FILTER (WHERE status = 'paid' AND is_test = FALSE AND order_id NOT LIKE 'MAN_%'), 0)::bigint AS tolovgo_revenue
       FROM payment_orders
+    `) as Array<Record<string, unknown>>;
+
+    const [mRevRow] = (await sql`
+      SELECT
+        COUNT(*)::int AS manual_cnt,
+        COALESCE(SUM(amount), 0)::bigint AS manual_total,
+        COALESCE(SUM(amount) FILTER (WHERE created_at >= NOW() - INTERVAL '24 hours'), 0)::bigint AS manual_today
+      FROM manual_revenues
     `) as Array<Record<string, unknown>>;
 
     const [rRow] = (await sql`
@@ -1536,6 +1792,10 @@ export async function dbGetAdminOverview(): Promise<AdminOverviewStats | null> {
       unresolvedSecurityLogs: Number(secRow?.unresolved_sec) || 0,
       todayRevenue: Number(pRow?.today_revenue) || 0,
       todayNewUsers: Number(uRow?.today_new_users) || 0,
+      tolovgoRevenue: Number(pRow?.tolovgo_revenue) || 0,
+      manualRevenue: Number(mRevRow?.manual_total) || 0,
+      manualRevenueCount: Number(mRevRow?.manual_cnt) || 0,
+      todayManualRevenue: Number(mRevRow?.manual_today) || 0,
     };
   } catch (err) {
     console.error('[Neon dbGetAdminOverview Error]', err);
@@ -2295,6 +2555,11 @@ export async function dbGetAdminAnalytics(days = 14): Promise<{
     repeatOrderRate: number;
     averageOrderValue: number;
   };
+  manualRevenueBreakdown: {
+    totalAmount: number;
+    totalCount: number;
+    todayAmount: number;
+  };
 } | null> {
   const sql = getSql();
   if (!sql || !(await ensureDbSchema())) return null;
@@ -2407,7 +2672,7 @@ export async function dbGetAdminAnalytics(days = 14): Promise<{
           COUNT(*)::int AS cnt,
           COALESCE(SUM(amount), 0)::bigint AS total_amt
         FROM payment_orders
-        WHERE status = 'paid'
+        WHERE status = 'paid' AND is_test = FALSE
         GROUP BY 1
         ORDER BY total_amt DESC
         LIMIT 8
@@ -2468,7 +2733,10 @@ export async function dbGetAdminAnalytics(days = 14): Promise<{
           COALESCE((SELECT SUM(bonus_amount)::bigint FROM promo_redemptions), 0) AS promo_bonus,
           COALESCE((SELECT COUNT(DISTINCT telegram_id)::int FROM payment_orders WHERE status = 'paid' AND is_test = FALSE), 0) AS paying_users,
           COALESCE((SELECT COUNT(*)::int FROM (SELECT telegram_id FROM payment_orders WHERE status = 'paid' AND is_test = FALSE GROUP BY telegram_id HAVING COUNT(*) > 1) r), 0) AS repeat_users,
-          COALESCE((SELECT COUNT(*)::int FROM payment_orders WHERE status = 'paid' AND is_test = FALSE), 0) AS paid_cnt
+          COALESCE((SELECT COUNT(*)::int FROM payment_orders WHERE status = 'paid' AND is_test = FALSE), 0) AS paid_cnt,
+          COALESCE((SELECT SUM(amount)::bigint FROM manual_revenues), 0) AS manual_total,
+          COALESCE((SELECT COUNT(*)::int FROM manual_revenues), 0) AS manual_cnt,
+          COALESCE((SELECT SUM(amount)::bigint FROM manual_revenues WHERE created_at >= NOW() - INTERVAL '24 hours'), 0) AS manual_today
       ` as Promise<Array<Record<string, unknown>>>,
     ]);
 
@@ -2647,6 +2915,11 @@ export async function dbGetAdminAnalytics(days = 14): Promise<{
         retentionRate: Math.round((payingUsers / totalUsersCnt) * 100),
         repeatOrderRate: payingUsers > 0 ? Math.round((repeatUsers / payingUsers) * 100) : 0,
         averageOrderValue: paidCnt > 0 ? Math.round(totalDep / paidCnt) : 0,
+      },
+      manualRevenueBreakdown: {
+        totalAmount: Number(ec.manual_total) || 0,
+        totalCount: Number(ec.manual_cnt) || 0,
+        todayAmount: Number(ec.manual_today) || 0,
       },
     };
   } catch (err) {
@@ -3406,4 +3679,94 @@ export async function dbListAllUserFilesAdmin(
     return null;
   }
 }
+
+export async function dbListAllProjectsAdmin(
+  limit = 150,
+  query = '',
+  mode = ''
+): Promise<AdminProjectRow[] | null> {
+  const sql = getSql();
+  if (!sql || !(await ensureDbSchema())) return null;
+  try {
+    const q = query.trim().toLowerCase();
+    const m = mode.trim().toLowerCase();
+    const rows = (await sql`
+      SELECT
+        p.id,
+        p.telegram_id,
+        p.title,
+        p.mode,
+        jsonb_array_length(p.pptx_pages) AS pptx_count,
+        jsonb_array_length(p.pdf_pages) AS pdf_count,
+        EXTRACT(EPOCH FROM p.updated_at) * 1000 AS updated_ms,
+        u.first_name AS user_first_name,
+        u.username AS user_username
+      FROM projects p
+      LEFT JOIN users u ON u.telegram_id = p.telegram_id
+      WHERE (${m === '' || m === 'all'} OR LOWER(p.mode) = ${m})
+        AND (
+          ${q === ''}
+          OR LOWER(p.title) LIKE ${`%${q}%`}
+          OR LOWER(COALESCE(u.first_name, '')) LIKE ${`%${q}%`}
+          OR LOWER(COALESCE(u.username, '')) LIKE ${`%${q}%`}
+          OR p.telegram_id LIKE ${`%${q}%`}
+        )
+      ORDER BY p.updated_at DESC
+      LIMIT ${limit}
+    `) as Array<Record<string, unknown>>;
+
+    return rows.map((r) => ({
+      id: String(r.id),
+      telegramId: String(r.telegram_id),
+      userFirstName: r.user_first_name ? String(r.user_first_name) : undefined,
+      userUsername: r.user_username ? String(r.user_username) : undefined,
+      title: String(r.title),
+      mode: (r.mode === 'word' || r.mode === 'pdf' ? r.mode : 'pptx') as DbProjectSummary['mode'],
+      pptxCount: Number(r.pptx_count) || 0,
+      pdfCount: Number(r.pdf_count) || 0,
+      updatedAt: Number(r.updated_ms) || Date.now(),
+    }));
+  } catch (err) {
+    console.error('[Neon dbListAllProjectsAdmin Error]', err);
+    return null;
+  }
+}
+
+export async function dbGetProjectByIdAdmin(projectId: string): Promise<DbProjectRecord | null> {
+  const sql = getSql();
+  if (!sql || !(await ensureDbSchema())) return null;
+  try {
+    const rows = (await sql`
+      SELECT
+        id, telegram_id, title, mode, pptx_pages, pdf_pages, pdf_orientation, word_doc, tolovgo_mode,
+        EXTRACT(EPOCH FROM created_at) * 1000 AS created_ms,
+        EXTRACT(EPOCH FROM updated_at) * 1000 AS updated_ms
+      FROM projects
+      WHERE id = ${projectId}
+      LIMIT 1
+    `) as Array<Record<string, unknown>>;
+    const r = rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      telegramId: String(r.telegram_id),
+      title: String(r.title),
+      mode: String(r.mode) as DbProjectRecord['mode'],
+      pptxPages: Array.isArray(r.pptx_pages) ? r.pptx_pages : [],
+      pdfPages: Array.isArray(r.pdf_pages) ? r.pdf_pages : [],
+      pdfOrientation: r.pdf_orientation === 'landscape' ? 'landscape' : 'portrait',
+      wordDoc:
+        r.word_doc && typeof r.word_doc === 'object'
+          ? (r.word_doc as Record<string, unknown>)
+          : {},
+      tolovgoMode: r.tolovgo_mode === 'test' ? 'test' : 'live',
+      createdAt: Number(r.created_ms) || Date.now(),
+      updatedAt: Number(r.updated_ms) || Date.now(),
+    };
+  } catch (err) {
+    console.error('[Neon dbGetProjectByIdAdmin Error]', err);
+    return null;
+  }
+}
+
 

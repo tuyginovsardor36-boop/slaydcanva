@@ -15,6 +15,7 @@ import {
   DbInboxMessage,
   DbManagerPermission,
   DbManagerRecord,
+  DbManualRevenueRow,
   DbPromoCode,
   DbSecurityLog,
   DbSupportTicket,
@@ -30,6 +31,7 @@ import {
   dbClaimAdminPasswordIfUnset,
   dbCreditTolovgoOrder,
   dbDeleteManager,
+  dbDeleteManualRevenue,
   dbDeletePromoCode,
   dbDeleteProject,
   dbDeleteUserFile,
@@ -51,6 +53,7 @@ import {
   dbListCrmEvents,
   dbListInboxMessages,
   dbListManagers,
+  dbListManualRevenues,
   dbListOrdersAdmin,
   dbListProjects,
   dbListPromoCodes,
@@ -63,6 +66,7 @@ import {
   dbMarkCrmEventsRead,
   dbMarkThreadRead,
   dbMarkUserFileSentTelegram,
+  dbRecordManualRevenue,
   dbRecordUserFile,
   dbRedeemPromoCode,
   dbRefundAiCharge,
@@ -203,13 +207,28 @@ function parseJsonResponse(text: string | undefined): unknown {
     .replace(/\s*```$/i, '')
     .trim();
 
+  const tryParse = (candidate: string): unknown => {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      const repaired = candidate
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+        .replace(/,\s*([}\]])/g, '$1');
+      return JSON.parse(repaired);
+    }
+  };
+
   try {
-    return JSON.parse(cleaned);
+    return tryParse(cleaned);
   } catch {
     const start = cleaned.indexOf('{');
     const end = cleaned.lastIndexOf('}');
     if (start !== -1 && end > start) {
-      return JSON.parse(cleaned.slice(start, end + 1));
+      try {
+        return tryParse(cleaned.slice(start, end + 1));
+      } catch {
+        throw new Error('AI_INVALID_JSON');
+      }
     }
     throw new Error('AI_INVALID_JSON');
   }
@@ -447,12 +466,12 @@ async function generateViaOpenRouter(
         models: primaryModels,
         messages: jsonPromptMessages,
         temperature: 0.4,
-        max_tokens: 6500,
+        max_tokens: 8192,
         provider: { sort: 'throughput' },
         response_format: { type: 'json_object' },
       },
-      32_000,
-      14_000
+      48_000,
+      18_000
     );
     params.trace?.push(`or1:ok:${Date.now() - t1}ms`);
     return out;
@@ -472,11 +491,11 @@ async function generateViaOpenRouter(
         model: 'openrouter/free',
         messages: jsonPromptMessages,
         temperature: 0.4,
-        max_tokens: 6500,
+        max_tokens: 8192,
         provider: { sort: 'throughput' },
       },
-      22_000,
-      13_000
+      34_000,
+      15_000
     );
     params.trace?.push(`or2:ok:${Date.now() - t2}ms`);
     return out;
@@ -531,6 +550,7 @@ async function generateViaGemini(
           systemInstruction: params.systemInstruction,
           responseMimeType: 'application/json',
           responseSchema: params.responseSchema,
+          maxOutputTokens: 16384,
           thinkingConfig: { thinkingLevel: params.thinkingLevel || ThinkingLevel.MEDIUM },
         },
       });
@@ -1403,7 +1423,7 @@ const ACADEMIC_CHUNK1_SCHEMA = {
         subjectMatter: { type: Type.STRING },
         methods: { type: Type.STRING },
       },
-      required: ['relevance', 'goal', 'tasks'],
+      required: ['relevance', 'priorResearch', 'goal', 'tasks', 'object', 'subjectMatter', 'methods'],
     },
   },
   required: ['title', 'planOutline', 'introduction'],
@@ -1456,7 +1476,7 @@ const ACADEMIC_CHUNK4_SCHEMA = {
     conclusion: { type: Type.ARRAY, items: { type: Type.STRING } },
     references: { type: Type.ARRAY, items: { type: Type.STRING } },
   },
-  required: ['conclusion', 'references'],
+  required: ['comparisonTable', 'conclusion', 'references'],
 };
 
 const WIKIMEDIA_USER_AGENT = 'SlaydCanva/1.0 (https://slaydcanva.app; support@slaydcanva.app)';
@@ -2325,6 +2345,82 @@ app.get('/api/images/search', async (req, res) => {
   const enQueries = await translateTopicToEnglishQueries(q);
   const images = await searchRealTopicImages(q, enQueries, count);
   res.json({ query: q, queries: enQueries, images });
+});
+
+const ALLOWED_PROXY_IMAGE_HOSTS = new Set([
+  'upload.wikimedia.org',
+  'commons.wikimedia.org',
+  'en.wikipedia.org',
+  'uz.wikipedia.org',
+]);
+
+app.get('/api/proxy-image', async (req, res) => {
+  const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+  if (!rawUrl || rawUrl.length > 2000) {
+    res.status(400).json({ error: 'Invalid image URL' });
+    return;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    res.status(400).json({ error: 'Malformed image URL' });
+    return;
+  }
+
+  if (parsed.protocol !== 'https:' || !ALLOWED_PROXY_IMAGE_HOSTS.has(parsed.hostname.toLowerCase())) {
+    res.status(400).json({ error: 'Host not allowed' });
+    return;
+  }
+
+  try {
+    const upstream = await fetch(parsed.toString(), {
+      headers: {
+        'User-Agent': WIKIMEDIA_USER_AGENT,
+        Accept: 'image/*,*/*;q=0.8',
+      },
+      signal: AbortSignal.timeout(8000),
+      redirect: 'follow',
+    });
+
+    if (upstream.url) {
+      const finalHost = new URL(upstream.url).hostname.toLowerCase();
+      if (!ALLOWED_PROXY_IMAGE_HOSTS.has(finalHost)) {
+        res.status(400).json({ error: 'Redirected host not allowed' });
+        return;
+      }
+    }
+
+    if (!upstream.ok) {
+      res.status(upstream.status).json({ error: 'Upstream image fetch failed' });
+      return;
+    }
+
+    const contentType = (upstream.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.startsWith('image/')) {
+      res.status(415).json({ error: 'Unsupported media type' });
+      return;
+    }
+
+    const contentLength = Number(upstream.headers.get('content-length') || '0');
+    if (contentLength > 6 * 1024 * 1024) {
+      res.status(413).json({ error: 'Image too large' });
+      return;
+    }
+
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+    if (buffer.byteLength === 0 || buffer.byteLength > 6 * 1024 * 1024) {
+      res.status(413).json({ error: 'Image size invalid' });
+      return;
+    }
+
+    res.setHeader('Content-Type', contentType.split(';')[0] || 'image/jpeg');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.send(buffer);
+  } catch {
+    res.status(502).json({ error: 'Image proxy error' });
+  }
 });
 
 app.post('/api/ai/canvas-draw', async (req, res) => {
@@ -3278,22 +3374,22 @@ Qoidalar:
 - title: mavzuning rasmiy ilmiy sarlavhasi (qo'shtirnoqsiz); subtitle: qisqa akademik aniqlashtiruvchi sarlavha.
 ${isEssay ? '- abstract: 70-100 so‘zlik annotatsiya; keywords: 5-7 ta ilmiy kalit so‘z.' : ''}
 - imageQueries: Wikipedia/Wikimedia Commons dan mavzuga mos haqiqiy ilmiy fotosuratlar topish uchun ingliz tilida 3 ta aniq qidiruv iborasi.
-- planOutline: ${outlinePlanInstruction} Har bir elementda { code, title } bo'lsin.
-- introduction:
-  - relevance: mavzuning dolzarbligi (120-160 so'z, kuchli ilmiy asos);
-  - priorResearch: muammoning o'rganilganlik darajasi (mahalliy va xorijiy olimlar nuqtai nazari, 90-120 so'z);
-  - goal: tadqiqotning aniq maqsadi (40-65 so'z);
-  - tasks: 4-5 ta aniq ilmiy vazifa;
-  - object: tadqiqot obyekti;
-  - subjectMatter: tadqiqot predmeti;
-  - methods: qo'llanilgan metodlar.
-- QAT'IY QOIDA: "N sahifa", "AI tomonidan" kabi meta-so'zlarni yozma.
+- planOutline: ${outlinePlanInstruction} Har bir elementda { code, title } bo'lsin va barcha bob hamda paragraflar aniq nomlansin.
+- introduction (BARCHA maydonlar to'liq va mantiqan tugallangan gaplar bilan yozilishi SHART, hech qaysi maydon bo'sh yoki yarim qolmasin!):
+  - relevance: mavzuning dolzarbligi (130-170 so'z, 2 ta mantiqiy asoslangan ilmiy fikr);
+  - priorResearch: muammoning o'rganilganlik darajasi (mahalliy va xorijiy olimlar nuqtai nazari, 90-130 so'z);
+  - goal: tadqiqotning aniq ilmiy maqsadi (45-70 so'z);
+  - tasks: 4-5 ta aniq tugallangan ilmiy vazifa;
+  - object: tadqiqot obyekti (to'liq va aniq ta'rif, 20-35 so'z);
+  - subjectMatter: tadqiqot predmeti (to'liq va aniq ta'rif, 20-35 so'z);
+  - methods: qo'llanilgan tadqiqot metodlari tavsifi (25-45 so'z).
+- QAT'IY QOIDA: "N sahifa", "AI tomonidan" kabi meta-so'zlarni yozma, gaplarni yarim yo'lda kesib qo'yma.
 `;
           const chunk1Data = (await generateStructuredJson({
             schemaName: 'slaydcanva_academic_chunk1',
             prompt: chunk1Prompt,
             systemInstruction:
-              `${toneGuide.systemRole} Siz O'zbekiston OTM ilmiy muharririsiz. 1-bosqich uchun mukammal Titul, To'liq Reja va Kirish qismini JSON shaklida qaytaring.`,
+              `${toneGuide.systemRole} Siz O'zbekiston OTM ilmiy muharririsiz. 1-bosqich uchun mukammal Titul, To'liq Reja va Kirish qismini hech bir maydonni qoldirmasdan JSON shaklida qaytaring.`,
             responseSchema: ACADEMIC_CHUNK1_SCHEMA,
             thinkingLevel: ThinkingLevel.MEDIUM,
             trace,
@@ -3322,35 +3418,36 @@ ${isEssay ? '- abstract: 70-100 so‘zlik annotatsiya; keywords: 5-7 ta ilmiy ka
 
         if (wordChunk === 2) {
           const chunk2TargetDesc = isEssay
-            ? 'I qism (1.1 va 1.2 bo‘limlar: Nazariy asos va metodologiya). Har bir bo‘limda 3 ta 80-115 so‘zli chuqur xatboshi yoz.'
+            ? 'I qism (1.1 va 1.2 bo‘limlar: Nazariy asos va metodologiya). Har bir bo‘limda 3-4 ta 90-130 so‘zli chuqur xatboshi yoz.'
             : chaptersTarget === 4
-              ? 'I BOB (1.1, 1.2) va II BOB (2.1, 2.2) ni TO‘LIQ yoz. Har bir paragrafda 3 ta 75-105 so‘zli chuqur akademik xatboshi bo‘lsin.'
+              ? 'I BOB (1.1, 1.2) va II BOB (2.1, 2.2) ni TO‘LIQ yoz. Har bir paragrafda 3 ta 90-130 so‘zli chuqur akademik xatboshi bo‘lsin.'
               : chaptersTarget === 3
-                ? 'I BOB (1.1, 1.2 to‘liq) va II BOB ning 2.1-paragrafini yoz (kod: "II BOB", section code: "2.1"). Har bir paragrafda 3 ta 80-115 so‘zli chuqur xatboshi yoz.'
-                : 'I BOB (1.1, 1.2, 1.3 — jami 3 ta paragraf) ni TO‘LIQ yoz. Har bir paragrafda 3 ta 85-120 so‘zli chuqur akademik xatboshi (paragraphs) bo‘lsin.';
+                ? 'I BOB (1.1, 1.2 to‘liq) va II BOB ning 2.1-paragrafini yoz (kod: "II BOB", section code: "2.1"). Har bir paragrafda 3-4 ta 90-130 so‘zli chuqur xatboshi yoz.'
+                : 'I BOB (1.1, 1.2, 1.3 — jami 3 ta paragraf) ni TO‘LIQ yoz. Har bir paragrafda 3-4 ta 90-140 so‘zli chuqur akademik xatboshi (paragraphs) bo‘lsin.';
 
           const chunk2Prompt = `
 Ish turi: ${workLabel}
 Asosiy sarlavha: "${wCtx.title || topic}"
 Qo'shimcha ko'rsatma: "${details || 'Chuqur nazariy va ilmiy tahlil'}"
 ${toneGuide.promptRule}
-ISHNING TASDIQLANGAN REJASI:
+ISHNING TASDIQLANGAN REJASI (barcha ko'rsatilgan bob va bo'lim kod/nomlariga qat'iy rioya qil):
 ${planText || 'I BOB va II BOB'}
 Tadqiqot maqsadi: "${wCtx.introGoal || topic}"
 
-VAZIFA (2/4-BOSQICH — BIRINCHI QISM BOBLARINI YOZISH):
-Rejaga qat'iy amal qilgan holda quyidagi boblarni to'liq, dalillarga, atamalarga va ilmiy tahlilga boy qilib yoz:
+VAZIFA (2/4-BOSQICH — BIRINCHI QISM BOBLARINI TO'LIQ YOZISH):
+Rejadagi tegishli bob va har bir paragrafni hech birini tashlab ketmasdan, dalillarga, atamalarga va ilmiy tahlilga boy qilib TO'LIQ yoz:
 ${chunk2TargetDesc}
-Qoidalar:
+QAT'IY QOIDALAR:
 - Sof adabiy o'zbek tilida (lotin yozuvida) yoz.
-- Umumiy yuzaki gaplar emas, real nazariy tushunchalar, olimlar qarashlari, qonuniyatlar va tahlillar bo'lsin.
-- Har bir paragrafda kamida 3 ta to'liq, keng xatboshi (paragraphs) bo'lsin.
+- Rejadagi section code ("1.1", "1.2", "1.3" va h.k.) va sarlavhalarni aynan saqla.
+- Har bir paragrafda kamida 3-4 ta to'liq, mantiqan tugallangan xatboshi (har biri 5-7 ta to'liq gap, 90-140 so'z) bo'lsin.
+- Gaplarni yarim chala qoldirma, "..." yoki umumiy yuzaki iboralar bilan cheklanma — har bir fikrni ilmiy dalil va xulosa bilan yakunla.
 `;
           const chunk2Data = (await generateStructuredJson({
             schemaName: 'slaydcanva_academic_chunk_chapters',
             prompt: chunk2Prompt,
             systemInstruction:
-              `${toneGuide.systemRole} Siz ilmiy tadqiqot muallifisiz. Kirish va rejaga tayangan holda 2-bosqich boblarini JSON shaklida batafsil yozing.`,
+              `${toneGuide.systemRole} Siz ilmiy tadqiqot muallifisiz. Kirish va rejaga tayangan holda 2-bosqich boblarini to'liq, chuqur va uzluksiz matn bilan JSON shaklida yozing.`,
             responseSchema: ACADEMIC_CHUNK_CHAPTERS_SCHEMA,
             thinkingLevel: ThinkingLevel.MEDIUM,
             trace,
@@ -3362,36 +3459,37 @@ Qoidalar:
         if (wordChunk === 3) {
           const chunk3TargetDesc = isEssay
             ? chaptersTarget === 2
-              ? 'II qism (2.1 va 2.2 bo‘limlar: Amaliy tahlil, natijalar va muhokama). Har bir bo‘limda 3 ta 80-115 so‘zli xatboshi yoz.'
-              : 'I qismning 1.3-bo‘limi (Natijalar va muhokama) ni 3-4 ta 85-120 so‘zli xatboshi bilan yoz.'
+              ? 'II qism (2.1 va 2.2 bo‘limlar: Amaliy tahlil, natijalar va muhokama). Har bir bo‘limda 3-4 ta 90-130 so‘zli xatboshi yoz.'
+              : 'I qismning 1.3-bo‘limi (Natijalar va muhokama) ni 3-4 ta 95-135 so‘zli xatboshi bilan yoz.'
             : chaptersTarget === 4
-              ? 'III BOB (3.1, 3.2) va IV BOB (4.1, 4.2) ni TO‘LIQ yoz. Har bir paragrafda 3 ta 75-105 so‘zli amaliy tahlil va tavsiya xatboshisi bo‘lsin.'
+              ? 'III BOB (3.1, 3.2) va IV BOB (4.1, 4.2) ni TO‘LIQ yoz. Har bir paragrafda 3 ta 90-125 so‘zli amaliy tahlil va tavsiya xatboshisi bo‘lsin.'
               : chaptersTarget === 3
-                ? 'II BOB ning davomi — 2.2-paragraf (kod: "II BOB", section code: "2.2") hamda III BOB (3.1, 3.2 to‘liq) ni yoz. Har bir paragrafda 3 ta 80-115 so‘zli amaliy tahlil xatboshisi yoz.'
-                : 'II BOB (2.1, 2.2, 2.3 — jami 3 ta paragraf) ni TO‘LIQ yoz. I bobning mantiqiy davomi sifatida amaliy tahlil, statistik/qiyosiy misollar va muammo yechimlarini yoz (har paragrafda 3 ta 85-120 so‘zli xatboshi).';
+                ? 'II BOB ning davomi — 2.2-paragraf (kod: "II BOB", section code: "2.2") hamda III BOB (3.1, 3.2 to‘liq) ni yoz. Har bir paragrafda 3-4 ta 90-130 so‘zli amaliy tahlil xatboshisi yoz.'
+                : 'II BOB (2.1, 2.2, 2.3 — jami 3 ta paragraf) ni TO‘LIQ yoz. I bobning mantiqiy davomi sifatida amaliy tahlil, statistik/qiyosiy misollar va muammo yechimlarini yoz (har paragrafda 3-4 ta 90-140 so‘zli xatboshi).';
 
           const chunk3Prompt = `
 Ish turi: ${workLabel}
 Asosiy sarlavha: "${wCtx.title || topic}"
 ${toneGuide.promptRule}
-ISHNING TASDIQLANGAN REJASI:
+ISHNING TASDIQLANGAN REJASI (qolgan bob va paragraflarning barchasini aynan code va title bilan qamrab ol):
 ${planText || 'Davomiy boblar'}
 
 OLDINGI BOSQICHDA YOZILGAN QISM (takrorlama, bevosita DAVOMIDAN ma'noli qilib ula!):
 ${prevChaptersText}
 
 VAZIFA (3/4-BOSQICH — DAVOMIY BOBLAR VA AMALIY TAHLIL):
-Yuqoridagi boblarning uzviy va mantiqiy DAVOMI sifatida ushbu qismni yoz:
+Yuqoridagi boblarning uzviy va mantiqiy DAVOMI sifatida ushbu qismning BARCHA paragraflarini to'liq yoz:
 ${chunk3TargetDesc}
-Qoidalar:
+QAT'IY QOIDALAR:
 - Oldingi boblardagi jumlalarni takrorlama — fikrni mantiqan rivojlantirib, amaliy tahlil, O'zbekiston va jahon tajribasi, muammolar va yechimlar bilan boyit.
+- Har bir paragrafda kamida 3-4 ta to'liq xatboshi (har biri 5-7 ta to'liq gap, 90-140 so'z) bo'lsin; gaplarni yarim yo'lda kesib qo'yma.
 - Sof adabiy o'zbek tilida (lotin yozuvida) yoz.
 `;
           const chunk3Data = (await generateStructuredJson({
             schemaName: 'slaydcanva_academic_chunk_chapters',
             prompt: chunk3Prompt,
             systemInstruction:
-              `${toneGuide.systemRole} Oldingi boblar mazmuniga mantiqan bog'langan holda keyingi boblarni chuqur va uzviy davom ettirib JSON qaytaring.`,
+              `${toneGuide.systemRole} Oldingi boblar mazmuniga mantiqan bog'langan holda keyingi boblarni to'liq, chuqur va tugallangan ilmiy matn bilan JSON shaklida davom ettiring.`,
             responseSchema: ACADEMIC_CHUNK_CHAPTERS_SCHEMA,
             thinkingLevel: ThinkingLevel.MEDIUM,
             trace,
@@ -3409,16 +3507,16 @@ ISHNING REJASI VA YOZILGAN BOBLARI:
 ${prevChaptersText || planText || topic}
 
 VAZIFA (4/4-BOSQICH — TAHLILIY JADVAL, YAKUNIY XULOSA VA ADABIYOTLAR):
-Barcha boblarning umumiy mantiqiy yakuni sifatida quyidagilarni yarat:
-1) comparisonTable: mavzuga doir 3-4 ustunli, 4-5 qatorli aniq qiyosiy yoki statistik tahlil jadvali (caption: "1-jadval. ...").
-2) conclusion: 4-5 ta teran, har biri 75-110 so'zli yakuniy ilmiy xulosa va amaliy takliflar paragrafi (oldingi boblar natijalarini sintez qilsin).
+Barcha boblarning umumiy mantiqiy yakuni sifatida quyidagi 3 qismning BARCHASINI to'liq yarat:
+1) comparisonTable: mavzuga doir 3-4 ustunli, 4-5 qatorli aniq qiyosiy yoki statistik tahlil jadvali (caption: "1-jadval. ..."; har bir katakda mazmunli qiymat bo'lsin).
+2) conclusion: 4-5 ta teran, har biri 85-120 so'zli yakuniy ilmiy xulosa va amaliy takliflar paragrafi (oldingi barcha boblar natijalarini sintez qilsin, yarim qolmasin).
 3) references: ${isCourse ? '12-14 ta' : isEssay ? '7-9 ta' : '10-12 ta'} O'zDST standartidagi haqiqiy ilmiy adabiyot (qonunlar, farmonlar, darsliklar, monografiyalar, ilmiy maqolalar; muallif, asar nomi, nashriyot, yil).
 `;
           const chunk4Data = (await generateStructuredJson({
             schemaName: 'slaydcanva_academic_chunk4',
             prompt: chunk4Prompt,
             systemInstruction:
-              `${toneGuide.systemRole} Butun ishni mantiqan yakunlovchi tahliliy jadval, Xulosa va O'zDST Adabiyotlar ro'yxatini JSON shaklida qaytaring.`,
+              `${toneGuide.systemRole} Butun ishni mantiqan yakunlovchi tahliliy jadval, keng Xulosa va O'zDST Adabiyotlar ro'yxatini to'liq JSON shaklida qaytaring.`,
             responseSchema: ACADEMIC_CHUNK4_SCHEMA,
             thinkingLevel: ThinkingLevel.MEDIUM,
             trace,
@@ -6152,7 +6250,7 @@ app.get('/api/admin/overview', async (req, res) => {
   const ctx = await requireStaffSession(req, res);
   if (!ctx) return;
 
-  const [overview, orders, auditLogs, pricing, tolovgoMode, dbStatus, siteConfig, managers, crmEvents, supTickets, secLogs] =
+  const [overview, orders, auditLogs, pricing, tolovgoMode, dbStatus, siteConfig, managers, crmEvents, supTickets, secLogs, manualRevenues] =
     await Promise.all([
       dbGetAdminOverview(),
       dbListOrdersAdmin(60),
@@ -6165,10 +6263,14 @@ app.get('/api/admin/overview', async (req, res) => {
       dbListCrmEvents(50),
       listSupportInboxTicketsSafe(),
       dbListSecurityLogs(40),
+      dbListManualRevenues(150),
     ]);
 
   const kvCrm = !crmEvents ? (await kvGet<DbCrmEvent[]>('app_crm_events')) || [] : crmEvents;
   const kvSec = !secLogs ? (await kvGet<DbSecurityLog[]>('app_security_logs')) || [] : secLogs;
+  const kvManualRevs = !manualRevenues
+    ? (await kvGet<DbManualRevenueRow[]>('app_manual_revenues')) || []
+    : manualRevenues;
   const hasLiveKey = Boolean(
     getCleanEnvKey(process.env.TOLOVGO_API_KEY, 'MY_TOLOVGO_API_KEY') ||
       getCleanEnvKey(process.env.TOLOVGO_KEY, 'MY_TOLOVGO_API_KEY')
@@ -6176,6 +6278,12 @@ app.get('/api/admin/overview', async (req, res) => {
   const hasTestKey = Boolean(getCleanEnvKey(process.env.TOLOVGO_TEST_API, 'MY_TOLOVGO_TEST_API'));
   const hasWebhookSecret = Boolean(getTolovgoWebhookSecret());
   const origin = getPreferredPublicOrigin(req);
+
+  const kvManualTotal = kvManualRevs.reduce((acc, r) => acc + (Number(r.amount) || 0), 0);
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  const kvManualToday = kvManualRevs
+    .filter((r) => r.createdAt >= dayAgo)
+    .reduce((acc, r) => acc + (Number(r.amount) || 0), 0);
 
   res.json({
     ok: true,
@@ -6185,8 +6293,8 @@ app.get('/api/admin/overview', async (req, res) => {
       totalUsers: 0,
       bannedUsers: 0,
       totalBalance: 0,
-      totalPaidOrders: 0,
-      totalPaidRevenue: 0,
+      totalPaidOrders: kvManualRevs.length,
+      totalPaidRevenue: kvManualTotal,
       totalReferrals: 0,
       totalProjects: 0,
       activeManagers: managers.filter((m) => m.isActive && m.roleType !== 'support').length,
@@ -6194,10 +6302,15 @@ app.get('/api/admin/overview', async (req, res) => {
       unreadCrmEvents: kvCrm.filter((e) => !e.isRead).length,
       openSupportTickets: supTickets.filter((t) => t.status !== 'resolved').length,
       unresolvedSecurityLogs: kvSec.filter((s) => !s.isResolved).length,
-      todayRevenue: 0,
+      todayRevenue: kvManualToday,
       todayNewUsers: 0,
+      tolovgoRevenue: 0,
+      manualRevenue: kvManualTotal,
+      manualRevenueCount: kvManualRevs.length,
+      todayManualRevenue: kvManualToday,
     },
     orders: orders || Array.from(tolovgoOrders.values()).slice(0, 60),
+    manualRevenues: kvManualRevs,
     auditLogs: auditLogs || [],
     pricing,
     tolovgoMode,
@@ -6255,6 +6368,11 @@ app.get('/api/admin/analytics', async (req, res) => {
         retentionRate: 0,
         repeatOrderRate: 0,
         averageOrderValue: 0,
+      },
+      manualRevenueBreakdown: {
+        totalAmount: 0,
+        totalCount: 0,
+        todayAmount: 0,
       },
     },
   });
@@ -6602,12 +6720,23 @@ app.post('/api/admin/users/:id/balance', async (req, res) => {
   }
 
   const actorLabel = ctx.staff.role === 'manager' ? 'Menejer' : 'Admin';
+  const addToRevenue = rawDelta > 0 && req.body?.addToRevenue === true;
+  const paymentMethod =
+    typeof req.body?.paymentMethod === 'string' && req.body.paymentMethod.trim()
+      ? req.body.paymentMethod.trim().slice(0, 50)
+      : "Karta o'tkazma";
   const reason =
     typeof req.body?.reason === 'string' && req.body.reason.trim()
       ? req.body.reason.trim().slice(0, 140)
       : rawDelta > 0
-        ? `${actorLabel} tomonidan balans to'ldirildi`
+        ? addToRevenue
+          ? `${paymentMethod} orqali balans to'ldirildi`
+          : `${actorLabel} tomonidan balans to'ldirildi`
         : `${actorLabel} tomonidan balans tuzatildi`;
+
+  const manualOrderId = addToRevenue
+    ? `MAN_${Date.now().toString(36).toUpperCase()}_${crypto.randomBytes(2).toString('hex').toUpperCase()}`
+    : null;
 
   const result = await dbAdminAdjustBalance({
     adminId: admin.telegramId,
@@ -6615,6 +6744,8 @@ app.post('/api/admin/users/:id/balance', async (req, res) => {
     delta: rawDelta,
     reason,
     dateLabel: formatUzDate(),
+    txMethod: addToRevenue ? paymentMethod : actorLabel,
+    externalOrderId: manualOrderId,
   });
 
   if (!result) {
@@ -6628,25 +6759,59 @@ app.post('/api/admin/users/:id/balance', async (req, res) => {
     existing.transactions.unshift({
       id: `adm_${Date.now().toString(36)}`,
       title: reason,
-      method: actorLabel,
+      method: addToRevenue ? paymentMethod : actorLabel,
       amount: rawDelta,
       date: formatUzDate(),
     });
     await saveTgUserAccount(existing);
+    if (addToRevenue && manualOrderId) {
+      const kvRevs = (await kvGet<DbManualRevenueRow[]>('app_manual_revenues')) || [];
+      kvRevs.unshift({
+        id: `mrev_${Date.now().toString(36)}`,
+        orderId: manualOrderId,
+        telegramId: targetId,
+        firstName: existing.firstName,
+        username: existing.username,
+        amount: rawDelta,
+        method: paymentMethod,
+        note: reason,
+        addedBy: admin.telegramId,
+        balanceCredited: true,
+        createdAt: Date.now(),
+      });
+      await kvSet('app_manual_revenues', kvRevs.slice(0, 300));
+    }
     await recordCrmEventSafe({
-      eventType: 'balance_adjusted',
-      title: `Balans o'zgartirildi: ${rawDelta > 0 ? '+' : '-'}${formatSomServer(Math.abs(rawDelta))}`,
+      eventType: addToRevenue ? 'payment_paid' : 'balance_adjusted',
+      title: addToRevenue
+        ? `Daromad + Balans (${paymentMethod}): +${formatSomServer(rawDelta)}`
+        : `Balans o'zgartirildi: ${rawDelta > 0 ? '+' : '-'}${formatSomServer(Math.abs(rawDelta))}`,
       message: `${actorLabel} (${admin.telegramId}) -> ID ${targetId} · ${reason}`,
       userId: targetId,
       amount: rawDelta,
     });
-    res.json({ ok: true, balance: existing.balance });
+    res.json({ ok: true, balance: existing.balance, addedToRevenue: addToRevenue });
     return;
   }
 
+  let recordedRevenue: DbManualRevenueRow | null = null;
+  if (addToRevenue && manualOrderId) {
+    recordedRevenue = await dbRecordManualRevenue({
+      orderId: manualOrderId,
+      telegramId: targetId,
+      amount: rawDelta,
+      method: paymentMethod,
+      note: reason,
+      addedBy: admin.telegramId,
+      balanceCredited: true,
+    });
+  }
+
   await recordCrmEventSafe({
-    eventType: 'balance_adjusted',
-    title: `Balans o'zgartirildi: ${rawDelta > 0 ? '+' : '-'}${formatSomServer(Math.abs(rawDelta))}`,
+    eventType: addToRevenue ? 'payment_paid' : 'balance_adjusted',
+    title: addToRevenue
+      ? `Daromad + Balans (${paymentMethod}): +${formatSomServer(rawDelta)}`
+      : `Balans o'zgartirildi: ${rawDelta > 0 ? '+' : '-'}${formatSomServer(Math.abs(rawDelta))}`,
     message: `${actorLabel} (${admin.telegramId}) -> ID ${targetId} · ${reason}`,
     userId: targetId,
     amount: rawDelta,
@@ -6665,7 +6830,183 @@ app.post('/api/admin/users/:id/balance', async (req, res) => {
     }).catch(() => {});
   }
 
-  res.json({ ok: true, balance: result.balance });
+  res.json({
+    ok: true,
+    balance: result.balance,
+    addedToRevenue: addToRevenue,
+    revenueEntry: recordedRevenue || undefined,
+  });
+});
+
+app.get('/api/admin/revenues', async (req, res) => {
+  const ctx = await requireStaffSession(req, res);
+  if (!ctx) return;
+  const canRead =
+    ctx.staff.role === 'super_admin' ||
+    ctx.staff.permissions.includes('orders') ||
+    ctx.staff.permissions.includes('overview') ||
+    ctx.staff.permissions.includes('balance');
+  if (!canRead) {
+    res.status(403).json({ error: "Daromadlar jadvalini ko'rishga ruxsat yo'q." });
+    return;
+  }
+  const dbRows = await dbListManualRevenues(200);
+  const rows = dbRows || (await kvGet<DbManualRevenueRow[]>('app_manual_revenues')) || [];
+  res.json({ ok: true, revenues: rows });
+});
+
+app.post('/api/admin/revenues', async (req, res) => {
+  const ctx = await requireStaffSession(req, res);
+  if (!ctx) return;
+  const canWrite =
+    ctx.staff.role === 'super_admin' ||
+    ctx.staff.permissions.includes('orders') ||
+    ctx.staff.permissions.includes('balance');
+  if (!canWrite) {
+    res.status(403).json({ error: "Daromad qo'shishga ruxsat yo'q." });
+    return;
+  }
+
+  const rawAmount = Number(req.body?.amount);
+  if (!Number.isFinite(rawAmount) || !Number.isInteger(rawAmount) || rawAmount < 100 || rawAmount > 50_000_000) {
+    res.status(400).json({ error: "Summa 100 so'mdan 50 mln so'mgacha butun son bo'lishi kerak." });
+    return;
+  }
+
+  const rawTid = typeof req.body?.telegramId === 'string' ? req.body.telegramId.trim() : '';
+  if (rawTid && !/^\d{3,20}$/.test(rawTid)) {
+    res.status(400).json({ error: "Telegram ID raqami noto'g'ri." });
+    return;
+  }
+
+  const method =
+    typeof req.body?.method === 'string' && req.body.method.trim()
+      ? req.body.method.trim().slice(0, 50)
+      : "Karta o'tkazma";
+  const payerLabel =
+    typeof req.body?.payerLabel === 'string' && req.body.payerLabel.trim()
+      ? req.body.payerLabel.trim().slice(0, 80)
+      : '';
+  const note =
+    typeof req.body?.note === 'string' && req.body.note.trim()
+      ? req.body.note.trim().slice(0, 180)
+      : `${method} orqali qo'lda daromad kiritildi`;
+  const creditBalance = Boolean(req.body?.creditBalance) && Boolean(rawTid);
+  const notifyUser = req.body?.notify !== false;
+
+  const orderId = `MAN_${Date.now().toString(36).toUpperCase()}_${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+
+  let updatedBalance: number | undefined;
+  let chatIdForNotify = '';
+  if (creditBalance && rawTid) {
+    const balRes = await dbAdminAdjustBalance({
+      adminId: ctx.user.telegramId,
+      targetTelegramId: rawTid,
+      delta: rawAmount,
+      reason: note,
+      dateLabel: formatUzDate(),
+      txMethod: method,
+      externalOrderId: orderId,
+    });
+    if (!balRes) {
+      res.status(404).json({ error: "Ko'rsatilgan Telegram ID bo'yicha foydalanuvchi topilmadi." });
+      return;
+    }
+    updatedBalance = balRes.balance;
+    chatIdForNotify = balRes.chatId;
+  }
+
+  const created = await dbRecordManualRevenue({
+    orderId,
+    telegramId: rawTid || null,
+    payerLabel: payerLabel || null,
+    amount: rawAmount,
+    method,
+    note,
+    addedBy: ctx.user.telegramId,
+    balanceCredited: creditBalance,
+  });
+
+  if (!created) {
+    const kvList = (await kvGet<DbManualRevenueRow[]>('app_manual_revenues')) || [];
+    const fallbackRow: DbManualRevenueRow = {
+      id: `mrev_${Date.now().toString(36)}`,
+      orderId,
+      telegramId: rawTid || undefined,
+      payerLabel: payerLabel || undefined,
+      amount: rawAmount,
+      method,
+      note,
+      addedBy: ctx.user.telegramId,
+      balanceCredited: creditBalance,
+      createdAt: Date.now(),
+    };
+    kvList.unshift(fallbackRow);
+    await kvSet('app_manual_revenues', kvList.slice(0, 300));
+    await recordCrmEventSafe({
+      eventType: 'payment_paid',
+      title: `Qo'lda daromad (${method}): +${formatSomServer(rawAmount)}`,
+      message: `${payerLabel || (rawTid ? `ID ${rawTid}` : "Noma'lum mijoz")} · ${note}`,
+      userId: rawTid || undefined,
+      amount: rawAmount,
+    });
+    res.json({ ok: true, revenue: fallbackRow, balance: updatedBalance });
+    return;
+  }
+
+  await dbAppendAuditLog({
+    id: `aud_mrev_${Date.now().toString(36)}`,
+    actorId: ctx.user.telegramId,
+    action: 'manual_revenue_added',
+    targetId: rawTid || undefined,
+    amount: rawAmount,
+    details: `${method}${payerLabel ? ` · ${payerLabel}` : ''} · ${note}`,
+  });
+
+  await recordCrmEventSafe({
+    eventType: 'payment_paid',
+    title: `Qo'lda daromad (${method}): +${formatSomServer(rawAmount)}`,
+    message: `${payerLabel || created.firstName || (rawTid ? `ID ${rawTid}` : 'Karta tushumi')} · ${note}`,
+    userId: rawTid || undefined,
+    amount: rawAmount,
+  });
+
+  if (creditBalance && notifyUser && chatIdForNotify && getTelegramBotToken()) {
+    await telegramApi('sendMessage', {
+      chat_id: chatIdForNotify,
+      text:
+        `💳 <b>To'lov tasdiqlandi (${escapeTgHtml(method)})</b>\n\n` +
+        `💵 Summa: <b>+${escapeTgHtml(formatSomServer(rawAmount))}</b>\n` +
+        `📝 Izoh: ${escapeTgHtml(note)}\n` +
+        `💰 Yangi balans: <b>${escapeTgHtml(formatSomServer(updatedBalance || 0))}</b>`,
+      parse_mode: 'HTML',
+    }).catch(() => {});
+  }
+
+  res.json({ ok: true, revenue: created, balance: updatedBalance });
+});
+
+app.delete('/api/admin/revenues/:id', async (req, res) => {
+  const ctx = await requireStaffSession(req, res, 'orders');
+  if (!ctx) return;
+  const id = String(req.params.id || '').trim();
+  if (!/^[a-zA-Z0-9_-]{3,80}$/.test(id)) {
+    res.status(400).json({ error: "Noto'g'ri yozuv ID." });
+    return;
+  }
+  const del = await dbDeleteManualRevenue(id, ctx.user.telegramId);
+  if (!del) {
+    const kvList = (await kvGet<DbManualRevenueRow[]>('app_manual_revenues')) || [];
+    const next = kvList.filter((r) => r.id !== id);
+    await kvSet('app_manual_revenues', next);
+    res.json({ ok: true });
+    return;
+  }
+  if (!del.ok) {
+    res.status(404).json({ error: 'Daromad yozuvi topilmadi.' });
+    return;
+  }
+  res.json({ ok: true });
 });
 
 app.post('/api/admin/users/:id/ban', async (req, res) => {

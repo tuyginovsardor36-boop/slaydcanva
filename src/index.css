@@ -101,35 +101,38 @@
 .word-editor-content hr.doc-page-break {
   position: relative;
   border: none;
-  border-top: 2px dashed #cbd5e1;
-  margin: 28px 0;
+  height: 22px;
+  margin: 26px calc(-1 * var(--word-pr, 56px)) 26px calc(-1 * var(--word-pl, 108px));
+  background: #f1f3f5;
+  border-top: 1px solid #e2e8f0;
+  border-bottom: 1px solid #e2e8f0;
+  box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.04);
   page-break-before: always;
   break-before: page;
 }
 
-.word-editor-content hr.doc-page-break::after {
-  content: 'YANGI SAHIFA';
-  position: absolute;
-  top: -9px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #ffffff;
-  padding: 0 10px;
-  font-size: 9px;
-  font-family: var(--font-mono);
-  letter-spacing: 0.08em;
-  color: #94a3b8;
-}
-
 .word-editor-content .doc-titul-page {
-  min-height: 1015px;
+  width: 100%;
+  min-height: 970px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   box-sizing: border-box;
 }
 
+.word-editor-content .doc-titul-page.doc-titul-framed {
+  border: 3px double #1e293b;
+  padding: 28px 26px;
+}
+
+.word-editor-content .doc-titul-signoff {
+  width: 52%;
+  margin-left: 48%;
+  text-align: left;
+}
+
 .word-editor-content .doc-toc-page {
+  width: 100%;
   min-height: 920px;
   box-sizing: border-box;
 }
