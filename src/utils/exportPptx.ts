@@ -3,9 +3,54 @@ import { FONT_OPTIONS, PPTX_CANVAS } from '../data/defaults';
 import { CanvasPage } from '../types/editor';
 import { triggerSafeFileDownload } from './safeDownload';
 
+function parseColorWithAlpha(
+  color?: string,
+  fallback = '0F172A',
+  opacityMultiplier?: number
+): { color: string; transparency?: number } {
+  const clampOpacity = (alpha: number) => {
+    const mult = typeof opacityMultiplier === 'number' && Number.isFinite(opacityMultiplier) ? opacityMultiplier : 1;
+    const effective = Math.max(0, Math.min(1, alpha * mult));
+    const trans = Math.round((1 - effective) * 100);
+    return trans > 0 ? Math.min(99, trans) : undefined;
+  };
+
+  if (!color || color === 'transparent') {
+    return { color: fallback, transparency: clampOpacity(1) };
+  }
+  const trimmed = color.trim();
+  const rgbaMatch = trimmed.match(/^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*[,/]\s*([\d.]+))?\s*\)$/i);
+  if (rgbaMatch) {
+    const toHex = (n: string) =>
+      Math.max(0, Math.min(255, Math.round(Number(n) || 0)))
+        .toString(16)
+        .padStart(2, '0')
+        .toUpperCase();
+    const hex = `${toHex(rgbaMatch[1])}${toHex(rgbaMatch[2])}${toHex(rgbaMatch[3])}`;
+    const alpha = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) : 1;
+    return { color: hex, transparency: clampOpacity(Number.isFinite(alpha) ? alpha : 1) };
+  }
+
+  let hex = trimmed.replace('#', '').toUpperCase();
+  let alpha = 1;
+  if (hex.length === 3) {
+    hex = hex
+      .split('')
+      .map((c) => c + c)
+      .join('');
+  } else if (hex.length === 8) {
+    const aByte = parseInt(hex.slice(6, 8), 16);
+    if (Number.isFinite(aByte)) alpha = aByte / 255;
+    hex = hex.slice(0, 6);
+  }
+  if (!/^[0-9A-F]{6}$/.test(hex)) {
+    hex = fallback;
+  }
+  return { color: hex, transparency: clampOpacity(alpha) };
+}
+
 function cleanHex(color?: string, fallback = '0F172A'): string {
-  if (!color || color === 'transparent') return fallback;
-  return color.replace('#', '').toUpperCase().slice(0, 6);
+  return parseColorWithAlpha(color, fallback).color;
 }
 
 function mapFontFamily(cssFont?: string): string {
@@ -129,11 +174,12 @@ export async function exportToPptx(
     const page = pages[pIdx];
     const slide = pptx.addSlide();
     if (page.backgroundImage) {
+      const isPhotoBg = !page.backgroundImage.startsWith('data:image/svg+xml');
       const bgData = await prepareImageForPptx(
         page.backgroundImage,
         PPTX_CANVAS.width,
         PPTX_CANVAS.height,
-        undefined,
+        isPhotoBg ? 'cover' : undefined,
         undefined,
         bgRenderScale,
         imageCache,
@@ -172,28 +218,56 @@ export async function exportToPptx(
         const hasRadius = (el.borderRadius || 0) > 0;
         const shapeType = hasRadius ? pptx.ShapeType.roundRect : pptx.ShapeType.rect;
         const hasStroke = el.stroke && el.stroke !== 'transparent' && (el.strokeWidth || 0) > 0;
+        const parsedFill =
+          el.fill && el.fill !== 'transparent'
+            ? parseColorWithAlpha(el.fill, 'E2E8F0', el.opacity)
+            : null;
+        const parsedStroke = hasStroke ? parseColorWithAlpha(el.stroke, 'CBD5E1') : null;
         slide.addShape(shapeType, {
           x,
           y,
           w,
           h,
-          fill: el.fill && el.fill !== 'transparent' ? { color: cleanHex(el.fill, 'E2E8F0') } : undefined,
-          line: hasStroke
-            ? { color: cleanHex(el.stroke, 'CBD5E1'), pt: Math.max(0.5, el.strokeWidth || 1) }
-            : { color: cleanHex(el.fill, 'E2E8F0'), width: 0 },
+          fill: parsedFill
+            ? {
+                color: parsedFill.color,
+                ...(parsedFill.transparency !== undefined ? { transparency: parsedFill.transparency } : {}),
+              }
+            : undefined,
+          line: parsedStroke
+            ? {
+                color: parsedStroke.color,
+                pt: Math.max(0.5, el.strokeWidth || 1),
+                ...(parsedStroke.transparency !== undefined ? { transparency: parsedStroke.transparency } : {}),
+              }
+            : { color: parsedFill?.color || 'E2E8F0', width: 0 },
           rectRadius: hasRadius ? Math.min(0.4, (el.borderRadius || 0) / 40) : undefined,
         });
       } else if (el.type === 'circle') {
         const hasStroke = el.stroke && el.stroke !== 'transparent' && (el.strokeWidth || 0) > 0;
+        const parsedFill =
+          el.fill && el.fill !== 'transparent'
+            ? parseColorWithAlpha(el.fill, 'DBEAFE', el.opacity)
+            : null;
+        const parsedStroke = hasStroke ? parseColorWithAlpha(el.stroke, '2563EB') : null;
         slide.addShape(pptx.ShapeType.ellipse, {
           x,
           y,
           w,
           h,
-          fill: el.fill && el.fill !== 'transparent' ? { color: cleanHex(el.fill, 'DBEAFE') } : undefined,
-          line: hasStroke
-            ? { color: cleanHex(el.stroke, '2563EB'), pt: Math.max(0.5, el.strokeWidth || 1) }
-            : { color: cleanHex(el.fill, 'DBEAFE'), width: 0 },
+          fill: parsedFill
+            ? {
+                color: parsedFill.color,
+                ...(parsedFill.transparency !== undefined ? { transparency: parsedFill.transparency } : {}),
+              }
+            : undefined,
+          line: parsedStroke
+            ? {
+                color: parsedStroke.color,
+                pt: Math.max(0.5, el.strokeWidth || 1),
+                ...(parsedStroke.transparency !== undefined ? { transparency: parsedStroke.transparency } : {}),
+              }
+            : { color: parsedFill?.color || 'DBEAFE', width: 0 },
         });
       } else if (el.type === 'image' && el.src) {
         const imgData = await prepareImageForPptx(

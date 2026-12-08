@@ -1,6 +1,6 @@
 import { uid } from '../data/defaults';
 import { getSlideTheme } from '../data/slideThemes';
-import { CanvasElement, CanvasPage, SlideDesignTheme } from '../types/editor';
+import { AiLanguage, CanvasElement, CanvasPage, SlideDesignTheme } from '../types/editor';
 
 export interface SlideDeckBlock {
   heading: string;
@@ -88,7 +88,305 @@ export interface TemplateMetadata {
   notebookNumber?: string;
   academicYear?: string;
   designTheme?: SlideDesignTheme;
+  language?: AiLanguage;
+  photoBackgroundMode?: boolean;
 }
+
+interface SlideLocaleStrings {
+  presentationBadge: string;
+  titleTab: string;
+  planTab: string;
+  planHeading: string;
+  structureHeading: string;
+  structureSub: string;
+  planFooterNote: string;
+  introBadge: string;
+  sectionTag: (idx: number) => string;
+  sectionTitleFallback: string;
+  refsBadge: string;
+  refsTab: string;
+  refsTitle: string;
+  institutionDefault: string;
+  directionDefault: string;
+  topicFallback: string;
+  subtitleFallback: string;
+  wcSubtitleFallback: string;
+  footerFallback: string;
+  faculty: string;
+  department: string;
+  subject: string;
+  author: string;
+  course: string;
+  group: string;
+  reviewer: string;
+  // Notebook
+  nbStandardTop: string;
+  nbSubjectLabel: string;
+  nbStudentLabel: string;
+  nbGroupLabel: string;
+  nbNumLabel: string;
+  nbInstitutionLabel: string;
+  nbTeacherLabel: string;
+  nbCityLabel: string;
+  nbYearLabel: string;
+  nbBottomLabel: string;
+  nbCoverTab: string;
+  nbDefaultTitle: string;
+  nbDefaultSub: string;
+  nbDefaultSubject: string;
+  nbDefaultAuthor: string;
+  nbDefaultGroup: string;
+  nbDefaultTeacher: string;
+  nbDefaultCity: string;
+  nbStudentLine: string;
+  nbGroupLine: string;
+  nbSubjectLine: string;
+  nbDefaultIntroNote: string;
+  nbTaskFallback: (num: number) => string;
+  nbPageTab: (num: number) => string;
+  // Infographic
+  infoDefaultTitle: string;
+  infoDefaultSub: string;
+  infoDefaultTab: string;
+  infoDiagramC1: string;
+  infoDiagramC2: string;
+  infoDiagramC3: string;
+}
+
+const SLIDE_LOCALES: Record<AiLanguage, SlideLocaleStrings> = {
+  uz: {
+    presentationBadge: 'TAQDIMOT',
+    titleTab: 'Titul',
+    planTab: 'Reja',
+    planHeading: 'TAQDIMOT REJASI VA ASOSIY BOʻLIMLAR',
+    structureHeading: 'Taqdimot tuzilishi',
+    structureSub: "Bo'limlar mantiqiy ketma-ketlikda va amaliy misollar bilan yoritildi.",
+    planFooterNote: "Quyidagi slaydlarda har bir bo'lim alohida ko'rsatilgan va izchil yoritilgan.",
+    introBadge: 'KIRISH',
+    sectionTag: (idx) => `${idx + 1}-BO'LIM`,
+    sectionTitleFallback: 'Mavzu qismi',
+    refsBadge: 'MANBALAR',
+    refsTab: 'Manbalar',
+    refsTitle: 'Foydalanilgan manbalar',
+    institutionDefault: "OLIY TA'LIM MUASSASASI",
+    directionDefault: "Asosiy yo'nalish",
+    topicFallback: 'Taqdimot mavzusi',
+    subtitleFallback: 'Ilmiy-tahliliy taqdimot materiallari',
+    wcSubtitleFallback: 'Asosiy mazmun va tahlil',
+    footerFallback: 'TAQDIMOT',
+    faculty: 'Fakultet',
+    department: 'Kafedra',
+    subject: 'Fan',
+    author: 'Tayyorladi',
+    course: 'Kurs',
+    group: 'Guruh',
+    reviewer: 'Tekshirdi',
+    nbStandardTop: "O'ZDST • DAVLAT STANDARTI ASOSIDA",
+    nbSubjectLabel: "Fan / Yo'nalish:",
+    nbStudentLabel: "O'quvchi / Egasi:",
+    nbGroupLabel: 'Sinf / Guruh:',
+    nbNumLabel: 'Daftar №:',
+    nbInstitutionLabel: 'Muassasa:',
+    nbTeacherLabel: "O'qituvchi / Rahbar:",
+    nbCityLabel: 'Shahar / Tuman:',
+    nbYearLabel: "O'quv yili / Sana:",
+    nbBottomLabel: '24 VARAQ • TIKILGAN STANDART',
+    nbCoverTab: 'Muqova',
+    nbDefaultTitle: 'DAFTAR',
+    nbDefaultSub: "Fan bo'yicha topshiriqlar daftari",
+    nbDefaultSubject: 'Matematika / Dasturlash',
+    nbDefaultAuthor: 'Talaba Ismi',
+    nbDefaultGroup: '1-guruh',
+    nbDefaultTeacher: "O'qituvchi ko'rsatmasi bo'yicha",
+    nbDefaultCity: "O'zbekiston",
+    nbStudentLine: 'Talaba',
+    nbGroupLine: 'Guruh',
+    nbSubjectLine: 'Fan',
+    nbDefaultIntroNote: "Amaliy mashg'ulot topshiriqlari.",
+    nbTaskFallback: (num) => `${num}-masala`,
+    nbPageTab: (num) => `${num}-varaq`,
+    infoDefaultTitle: 'INFOGRAFIKA MAVZUSI',
+    infoDefaultSub: 'ASOSIY JARAYONLAR VA MUHIM XULOSALAR',
+    infoDefaultTab: 'Infografika',
+    infoDiagramC1: 'Asosiy qism',
+    infoDiagramC2: 'Tahlil nuqtasi',
+    infoDiagramC3: 'Natija',
+  },
+  ru: {
+    presentationBadge: 'ПРЕЗЕНТАЦИЯ',
+    titleTab: 'Титул',
+    planTab: 'План',
+    planHeading: 'ПЛАН ПРЕЗЕНТАЦИИ И ОСНОВНЫЕ РАЗДЕЛЫ',
+    structureHeading: 'Структура презентации',
+    structureSub: 'Разделы изложены в логической последовательности с практическими примерами.',
+    planFooterNote: 'На последующих слайдах каждый раздел подробно и последовательно раскрыт.',
+    introBadge: 'ВВЕДЕНИЕ',
+    sectionTag: (idx) => `РАЗДЕЛ ${idx + 1}`,
+    sectionTitleFallback: 'Раздел темы',
+    refsBadge: 'ИСТОЧНИКИ',
+    refsTab: 'Источники',
+    refsTitle: 'Использованные источники',
+    institutionDefault: 'ВЫСШЕЕ УЧЕБНОЕ ЗАВЕДЕНИЕ',
+    directionDefault: 'Основное направление',
+    topicFallback: 'Тема презентации',
+    subtitleFallback: 'Научно-аналитические материалы презентации',
+    wcSubtitleFallback: 'Основное содержание и анализ',
+    footerFallback: 'ПРЕЗЕНТАЦИЯ',
+    faculty: 'Факультет',
+    department: 'Кафедра',
+    subject: 'Дисциплина',
+    author: 'Выполнил(а)',
+    course: 'Курс',
+    group: 'Группа',
+    reviewer: 'Проверил(а)',
+    nbStandardTop: 'ГОСТ • УЧЕБНЫЙ СТАНДАРТ',
+    nbSubjectLabel: 'Предмет / Направление:',
+    nbStudentLabel: 'Ученик / Студент:',
+    nbGroupLabel: 'Класс / Группа:',
+    nbNumLabel: 'Тетрадь №:',
+    nbInstitutionLabel: 'Учебное заведение:',
+    nbTeacherLabel: 'Преподаватель:',
+    nbCityLabel: 'Город:',
+    nbYearLabel: 'Учебный год / Дата:',
+    nbBottomLabel: '24 ЛИСТА • СТАНДАРТНАЯ ТЕТРАДЬ',
+    nbCoverTab: 'Обложка',
+    nbDefaultTitle: 'ТЕТРАДЬ',
+    nbDefaultSub: 'Рабочая тетрадь по предмету',
+    nbDefaultSubject: 'Математика / Программирование',
+    nbDefaultAuthor: 'Имя студента',
+    nbDefaultGroup: 'Группа 1',
+    nbDefaultTeacher: 'По заданию преподавателя',
+    nbDefaultCity: 'Ташкент',
+    nbStudentLine: 'Студент',
+    nbGroupLine: 'Группа',
+    nbSubjectLine: 'Дисциплина',
+    nbDefaultIntroNote: 'Задания практического занятия.',
+    nbTaskFallback: (num) => `Задача ${num}`,
+    nbPageTab: (num) => `Лист ${num}`,
+    infoDefaultTitle: 'ТЕМА ИНФОГРАФИКИ',
+    infoDefaultSub: 'КЛЮЧЕВЫЕ ПРОЦЕССЫ И ВЫВОДЫ',
+    infoDefaultTab: 'Инфографика',
+    infoDiagramC1: 'Основной блок',
+    infoDiagramC2: 'Точка анализа',
+    infoDiagramC3: 'Результат',
+  },
+  en: {
+    presentationBadge: 'PRESENTATION',
+    titleTab: 'Title',
+    planTab: 'Outline',
+    planHeading: 'PRESENTATION OUTLINE & KEY SECTIONS',
+    structureHeading: 'Presentation Structure',
+    structureSub: 'Sections are organized logically with data-driven insights and examples.',
+    planFooterNote: 'Each section is examined systematically across the following slides.',
+    introBadge: 'INTRO',
+    sectionTag: (idx) => `SECTION ${idx + 1}`,
+    sectionTitleFallback: 'Topic Section',
+    refsBadge: 'SOURCES',
+    refsTab: 'References',
+    refsTitle: 'References & Sources',
+    institutionDefault: 'HIGHER EDUCATION INSTITUTION',
+    directionDefault: 'Core Track',
+    topicFallback: 'Presentation Topic',
+    subtitleFallback: 'Analytical presentation materials',
+    wcSubtitleFallback: 'Core insights and analysis',
+    footerFallback: 'PRESENTATION',
+    faculty: 'Faculty',
+    department: 'Department',
+    subject: 'Subject',
+    author: 'Prepared by',
+    course: 'Year',
+    group: 'Group',
+    reviewer: 'Reviewed by',
+    nbStandardTop: 'STANDARD ACADEMIC NOTEBOOK',
+    nbSubjectLabel: 'Subject / Track:',
+    nbStudentLabel: 'Student Name:',
+    nbGroupLabel: 'Class / Group:',
+    nbNumLabel: 'Notebook #:',
+    nbInstitutionLabel: 'Institution:',
+    nbTeacherLabel: 'Instructor:',
+    nbCityLabel: 'City:',
+    nbYearLabel: 'Academic Year / Date:',
+    nbBottomLabel: '24 SHEETS • STITCHED EDITION',
+    nbCoverTab: 'Cover',
+    nbDefaultTitle: 'NOTEBOOK',
+    nbDefaultSub: 'Coursework & Practice Workbook',
+    nbDefaultSubject: 'Mathematics / Computer Science',
+    nbDefaultAuthor: 'Student Name',
+    nbDefaultGroup: 'Group 1',
+    nbDefaultTeacher: 'Course Instructor',
+    nbDefaultCity: 'Tashkent',
+    nbStudentLine: 'Student',
+    nbGroupLine: 'Group',
+    nbSubjectLine: 'Subject',
+    nbDefaultIntroNote: 'Practical exercises and solutions.',
+    nbTaskFallback: (num) => `Task ${num}`,
+    nbPageTab: (num) => `Sheet ${num}`,
+    infoDefaultTitle: 'INFOGRAPHIC OVERVIEW',
+    infoDefaultSub: 'KEY PROCESSES & TAKEAWAYS',
+    infoDefaultTab: 'Infographic',
+    infoDiagramC1: 'Core Element',
+    infoDiagramC2: 'Key Metric',
+    infoDiagramC3: 'Outcome',
+  },
+  tr: {
+    presentationBadge: 'SUNUM',
+    titleTab: 'Kapak',
+    planTab: 'Plan',
+    planHeading: 'SUNUM PLANI VE ANA BÖLÜMLER',
+    structureHeading: 'Sunum Yapısı',
+    structureSub: 'Bölümler mantıksal sırayla ve uygulamalı örneklerle hazırlanmıştır.',
+    planFooterNote: 'Sonraki slaytlarda her bölüm ayrıntılı olarak ele alınmıştır.',
+    introBadge: 'GİRİŞ',
+    sectionTag: (idx) => `BÖLÜM ${idx + 1}`,
+    sectionTitleFallback: 'Konu Bölümü',
+    refsBadge: 'KAYNAKLAR',
+    refsTab: 'Kaynakça',
+    refsTitle: 'Kullanılan Kaynaklar',
+    institutionDefault: 'YÜKSEKÖĞRETİM KURUMU',
+    directionDefault: 'Ana Program',
+    topicFallback: 'Sunum Konusu',
+    subtitleFallback: 'Bilimsel ve analitik sunum materyalleri',
+    wcSubtitleFallback: 'Temel içerik ve analiz',
+    footerFallback: 'SUNUM',
+    faculty: 'Fakülte',
+    department: 'Bölüm',
+    subject: 'Ders',
+    author: 'Hazırlayan',
+    course: 'Sınıf',
+    group: 'Grup',
+    reviewer: 'Danışman',
+    nbStandardTop: 'STANDART AKADEMİK DEFTER',
+    nbSubjectLabel: 'Ders / Alan:',
+    nbStudentLabel: 'Öğrenci Adı:',
+    nbGroupLabel: 'Sınıf / Grup:',
+    nbNumLabel: 'Defter No:',
+    nbInstitutionLabel: 'Kurum:',
+    nbTeacherLabel: 'Öğretim Üyesi:',
+    nbCityLabel: 'Şehir:',
+    nbYearLabel: 'Eğitim Yılı / Tarih:',
+    nbBottomLabel: '24 YAPRAK • DİKİŞLİ STANDART',
+    nbCoverTab: 'Kapak',
+    nbDefaultTitle: 'DEFTER',
+    nbDefaultSub: 'Ders Uygulama ve Çalışma Defteri',
+    nbDefaultSubject: 'Matematik / Programlama',
+    nbDefaultAuthor: 'Öğrenci Adı',
+    nbDefaultGroup: 'Grup 1',
+    nbDefaultTeacher: 'Ders Sorumlusu',
+    nbDefaultCity: 'İstanbul',
+    nbStudentLine: 'Öğrenci',
+    nbGroupLine: 'Grup',
+    nbSubjectLine: 'Ders',
+    nbDefaultIntroNote: 'Uygulamalı çalışma soruları ve çözümleri.',
+    nbTaskFallback: (num) => `Soru ${num}`,
+    nbPageTab: (num) => `Sayfa ${num}`,
+    infoDefaultTitle: 'İNFOGRAFİK BAŞLIĞI',
+    infoDefaultSub: 'TEMEL SÜREÇLER VE ÖNEMLİ SONUÇLAR',
+    infoDefaultTab: 'İnfografik',
+    infoDiagramC1: 'Ana Unsur',
+    infoDiagramC2: 'Analiz Noktası',
+    infoDiagramC3: 'Sonuç',
+  },
+};
 
 function escapeXml(str: string): string {
   return String(str || '')
@@ -260,6 +558,71 @@ function resolveSlidePhotoUrl(slide: GeneratedSlideItem | undefined): string {
   return '';
 }
 
+function resolveDeckPhotoPool(data: GeneratedSlideDeckData): string[] {
+  const pool: string[] = [];
+  const pushUnique = (u?: string) => {
+    if (
+      u &&
+      (u.startsWith('data:') || u.startsWith('http://') || u.startsWith('https://')) &&
+      !pool.includes(u)
+    ) {
+      pool.push(u);
+    }
+  };
+  (data.topicImages || []).forEach(pushUnique);
+  (data.slides || []).forEach((s) => pushUnique(s.imageUrl));
+  return pool;
+}
+
+function createPhotoBackdropScrim(isTitle = false): CanvasElement {
+  return {
+    id: uid('scrim'),
+    type: 'rect',
+    x: 0,
+    y: 0,
+    width: 960,
+    height: 540,
+    fill: isTitle ? 'rgba(8, 12, 24, 0.70)' : 'rgba(9, 13, 26, 0.76)',
+    gradient: isTitle
+      ? 'linear-gradient(120deg, rgba(8, 12, 24, 0.88) 0%, rgba(12, 18, 34, 0.70) 58%, rgba(15, 23, 42, 0.50) 100%)'
+      : 'linear-gradient(135deg, rgba(8, 12, 24, 0.86) 0%, rgba(15, 23, 42, 0.74) 55%, rgba(15, 23, 42, 0.62) 100%)',
+    stroke: 'transparent',
+    strokeWidth: 0,
+  };
+}
+
+interface SlideVisualStyle {
+  headingColor: string;
+  bodyColor: string;
+  mutedColor: string;
+  surfaceFill: string;
+  surfaceStroke: string;
+  dividerColor: string;
+  primaryAccent: string;
+  secondaryAccent: string;
+  headingFont: string;
+  bodyFont: string;
+}
+
+function getSlideVisualStyle(
+  base: ReturnType<typeof getSlideTheme>,
+  hasPhotoBg: boolean
+): SlideVisualStyle {
+  if (!hasPhotoBg) return base;
+  return {
+    headingColor: '#FFFFFF',
+    bodyColor: '#F1F5F9',
+    mutedColor: '#CBD5E1',
+    surfaceFill: 'rgba(15, 23, 42, 0.76)',
+    surfaceStroke: 'rgba(255, 255, 255, 0.22)',
+    dividerColor: 'rgba(255, 255, 255, 0.24)',
+    primaryAccent: base.accents[0] || '#38BDF8',
+    secondaryAccent: base.secondaryAccent || '#F59E0B',
+    headingFont: base.headingFont,
+    bodyFont: base.bodyFont,
+  };
+}
+
 function createSlideIllustrationSvg(variant: number, accent = '#2563EB'): string {
   const v = variant % 3;
   if (v === 0) {
@@ -329,22 +692,39 @@ export function buildAcademicWaveDeck(
   meta: TemplateMetadata
 ): CanvasPage[] {
   const t = getSlideTheme(meta.designTheme || 'academic_gold');
+  const loc = SLIDE_LOCALES[meta.language || 'uz'];
   const titleBgUri = t.getTitleBgSvg();
   const titleBgColor = t.titleBg;
   const titleAccentColor = t.secondaryAccent;
   const contentBgUri = t.getContentBgSvg();
   const accents = t.accents;
 
+  const photoPool = resolveDeckPhotoPool(data);
+  const wantsPhotoBg = meta.photoBackgroundMode !== false && photoPool.length > 0;
+
   const pages: CanvasPage[] = [];
   const totalContentSlides = data.slides || [];
-  const footerLabel = (data.footerTopic || data.deckTitle || 'TAQDIMOT').toUpperCase();
-
-  const heroPhoto = resolveHeroPhotoUrl(data.topicImages);
-  const hasHeroPhoto = Boolean(heroPhoto);
-  const titleWidth = hasHeroPhoto ? 468 : 660;
+  const footerLabel = (data.footerTopic || data.deckTitle || loc.footerFallback).toUpperCase();
 
   // SLIDE 1: Title slide
+  const titlePhoto = wantsPhotoBg ? photoPool[0] : '';
+  const hasTitlePhotoBg = Boolean(titlePhoto);
+  const heroPhoto = !hasTitlePhotoBg ? resolveHeroPhotoUrl(data.topicImages) : '';
+  const hasHeroPhoto = Boolean(heroPhoto);
+  const titleVs = getSlideVisualStyle(t, hasTitlePhotoBg);
+  const titleWidth = hasTitlePhotoBg ? 660 : hasHeroPhoto ? 468 : 660;
+
+  const waveMetaLines = [
+    `${loc.author}: ${meta.authorName || '__________________'}`,
+    meta.course ? `${loc.course}: ${meta.course}` : '',
+    meta.groupName ? `${loc.group}: ${meta.groupName}` : '',
+    meta.teacher ? `${loc.reviewer}: ${meta.teacher}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
   const titleElements: CanvasElement[] = [
+    ...(hasTitlePhotoBg ? [createPhotoBackdropScrim(true)] : []),
     {
       id: uid('rect'),
       type: 'rect',
@@ -363,13 +743,13 @@ export function buildAcademicWaveDeck(
       type: 'text',
       x: 88,
       y: 50,
-      width: hasHeroPhoto ? 480 : 760,
+      width: hasTitlePhotoBg ? 740 : hasHeroPhoto ? 480 : 760,
       height: 40,
-      text: (meta.institution || data.institution || "OLIY TA'LIM MUASSASASI").toUpperCase(),
-      fontFamily: t.headingFont,
+      text: (meta.institution || data.institution || loc.institutionDefault).toUpperCase(),
+      fontFamily: titleVs.headingFont,
       fontSize: 18,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: titleVs.headingColor,
       textAlign: 'left',
     },
     {
@@ -377,19 +757,19 @@ export function buildAcademicWaveDeck(
       type: 'text',
       x: 88,
       y: 94,
-      width: hasHeroPhoto ? 460 : 660,
+      width: hasTitlePhotoBg ? 660 : hasHeroPhoto ? 460 : 660,
       height: 68,
       text: [
-        meta.faculty ? `Fakultet: ${meta.faculty}` : '',
-        meta.department ? `Kafedra: ${meta.department}` : '',
-        `Fan: ${meta.subject || data.direction || "Asosiy yo'nalish"}`,
+        meta.faculty ? `${loc.faculty}: ${meta.faculty}` : '',
+        meta.department ? `${loc.department}: ${meta.department}` : '',
+        `${loc.subject}: ${meta.subject || data.direction || loc.directionDefault}`,
       ]
         .filter(Boolean)
         .join('\n'),
-      fontFamily: t.bodyFont,
+      fontFamily: titleVs.bodyFont,
       fontSize: 13,
       fontWeight: 'normal',
-      color: t.mutedColor,
+      color: titleVs.mutedColor,
       textAlign: 'left',
       lineHeight: 1.35,
     },
@@ -400,11 +780,11 @@ export function buildAcademicWaveDeck(
       y: 176,
       width: 240,
       height: 24,
-      text: 'TAQDIMOT',
+      text: loc.presentationBadge,
       fontFamily: 'Plus Jakarta Sans, sans-serif',
       fontSize: 12,
       fontWeight: 'bold',
-      color: t.secondaryAccent,
+      color: titleVs.secondaryAccent,
       textAlign: 'left',
     },
     {
@@ -414,11 +794,11 @@ export function buildAcademicWaveDeck(
       y: 204,
       width: titleWidth,
       height: 112,
-      text: data.deckTitle || 'Taqdimot mavzusi',
-      fontFamily: t.headingFont,
-      fontSize: hasHeroPhoto ? 28 : 32,
+      text: data.deckTitle || loc.topicFallback,
+      fontFamily: titleVs.headingFont,
+      fontSize: hasTitlePhotoBg ? 32 : hasHeroPhoto ? 28 : 32,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: titleVs.headingColor,
       textAlign: 'left',
       lineHeight: 1.2,
     },
@@ -429,11 +809,11 @@ export function buildAcademicWaveDeck(
       y: 320,
       width: titleWidth,
       height: 46,
-      text: data.deckSubtitle || "Ilmiy-tahliliy taqdimot materiallari",
-      fontFamily: t.bodyFont,
+      text: data.deckSubtitle || loc.subtitleFallback,
+      fontFamily: titleVs.bodyFont,
       fontSize: 14,
       fontWeight: 'normal',
-      color: t.mutedColor,
+      color: titleVs.mutedColor,
       textAlign: 'left',
     },
   ];
@@ -447,8 +827,8 @@ export function buildAcademicWaveDeck(
         y: 112,
         width: 368,
         height: 278,
-        fill: t.surfaceFill,
-        stroke: t.surfaceStroke,
+        fill: titleVs.surfaceFill,
+        stroke: titleVs.surfaceStroke,
         strokeWidth: 1,
         borderRadius: 20,
         shadow: true,
@@ -468,68 +848,95 @@ export function buildAcademicWaveDeck(
     );
   }
 
-  const waveMetaLines = [
-    `Tayyorladi: ${meta.authorName || '__________________'}`,
-    meta.course ? `Kurs: ${meta.course}` : '',
-    meta.groupName ? `Guruh: ${meta.groupName}` : '',
-    meta.teacher ? `Tekshirdi: ${meta.teacher}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  if (hasTitlePhotoBg) {
+    titleElements.push({
+      id: uid('rect'),
+      type: 'rect',
+      x: 454,
+      y: 382,
+      width: 464,
+      height: 112,
+      fill: titleVs.surfaceFill,
+      stroke: titleVs.surfaceStroke,
+      strokeWidth: 1,
+      borderRadius: 14,
+      shadow: true,
+    });
+  }
 
   titleElements.push({
     id: uid('txt'),
     type: 'text',
     x: 470,
     y: 394,
-    width: 446,
-    height: 108,
+    width: 432,
+    height: 92,
     text: waveMetaLines,
-    fontFamily: t.bodyFont,
+    fontFamily: titleVs.bodyFont,
     fontSize: 13,
     fontWeight: 'normal',
-    color: t.headingColor,
+    color: titleVs.headingColor,
     textAlign: 'right',
     lineHeight: 1.4,
   });
 
   pages.push({
     id: uid('wave_s1'),
-    title: 'Titul',
-    background: titleBgColor,
-    backgroundImage: titleBgUri,
+    title: loc.titleTab,
+    background: hasTitlePhotoBg ? '#0F172A' : titleBgColor,
+    backgroundImage: hasTitlePhotoBg ? titlePhoto : titleBgUri,
     elements: titleElements,
   });
 
   // SLIDE 2: Plan / Tasks overview
   const planItems = (data.planItems || []).slice(0, 4);
+  const planBgPhoto = wantsPhotoBg ? photoPool[1 % photoPool.length] : '';
+  const hasPlanPhotoBg = Boolean(planBgPhoto);
+  const planVs = getSlideVisualStyle(t, hasPlanPhotoBg);
+
   const slide2Elements: CanvasElement[] = [
+    ...(hasPlanPhotoBg ? [createPhotoBackdropScrim(false)] : []),
     {
       id: uid('txt'),
       type: 'text',
       x: 52,
-      y: 48,
-      width: 760,
+      y: 44,
+      width: 820,
       height: 44,
-      text: 'TAQDIMOT REJASI VA ASOSIY BOʻLIMLAR',
-      fontFamily: t.headingFont,
+      text: loc.planHeading,
+      fontFamily: planVs.headingFont,
       fontSize: 22,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: planVs.headingColor,
       textAlign: 'left',
     },
   ];
 
   planItems.forEach((item, idx) => {
-    const y = 114 + idx * 78;
+    const y = 108 + idx * 80;
     const pillColor = accents[idx % accents.length];
+    if (hasPlanPhotoBg) {
+      slide2Elements.push({
+        id: uid('rect'),
+        type: 'rect',
+        x: 44,
+        y: y - 10,
+        width: 844,
+        height: 66,
+        fill: planVs.surfaceFill,
+        stroke: planVs.surfaceStroke,
+        strokeWidth: 1,
+        borderRadius: 12,
+        shadow: true,
+      });
+    }
     slide2Elements.push(
       {
         id: uid('rect'),
         type: 'rect',
-        x: 52,
-        y,
-        width: 126,
+        x: 56,
+        y: y + 6,
+        width: 132,
         height: 30,
         fill: pillColor,
         stroke: 'transparent',
@@ -540,11 +947,11 @@ export function buildAcademicWaveDeck(
       {
         id: uid('txt'),
         type: 'text',
-        x: 52,
-        y: y + 4,
-        width: 126,
+        x: 56,
+        y: y + 10,
+        width: 132,
         height: 24,
-        text: (item.tag || `${idx + 1}-BO'LIM`).toUpperCase(),
+        text: (item.tag || loc.sectionTag(idx)).toUpperCase(),
         fontFamily: 'Plus Jakarta Sans, sans-serif',
         fontSize: 11,
         fontWeight: 'bold',
@@ -554,15 +961,15 @@ export function buildAcademicWaveDeck(
       {
         id: uid('txt'),
         type: 'text',
-        x: 198,
+        x: 204,
         y: y - 2,
-        width: 640,
-        height: 58,
+        width: 664,
+        height: 54,
         text: item.title,
-        fontFamily: t.bodyFont,
+        fontFamily: planVs.bodyFont,
         fontSize: 15,
-        fontWeight: 'normal',
-        color: t.bodyColor,
+        fontWeight: hasPlanPhotoBg ? 'bold' : 'normal',
+        color: planVs.bodyColor,
         textAlign: 'left',
       }
     );
@@ -573,21 +980,21 @@ export function buildAcademicWaveDeck(
     type: 'text',
     x: 52,
     y: 462,
-    width: 680,
+    width: 780,
     height: 30,
-    text: "Quyidagi slaydlarda har bir bo'lim alohida ko'rsatilgan va izchil yoritilgan.",
-    fontFamily: t.headingFont,
+    text: loc.planFooterNote,
+    fontFamily: planVs.headingFont,
     fontSize: 13,
     fontWeight: 'normal',
-    color: t.mutedColor,
+    color: planVs.mutedColor,
     textAlign: 'left',
   });
 
   pages.push({
     id: uid('wave_s2'),
-    title: 'Reja',
-    background: t.pageBg,
-    backgroundImage: contentBgUri,
+    title: loc.planTab,
+    background: hasPlanPhotoBg ? '#0F172A' : t.pageBg,
+    backgroundImage: hasPlanPhotoBg ? planBgPhoto : contentBgUri,
     elements: slide2Elements,
   });
 
@@ -596,7 +1003,14 @@ export function buildAcademicWaveDeck(
     const slideNum = index + 3;
     const pillColor = accents[index % accents.length];
     const photoUrl = resolveSlidePhotoUrl(s);
+    const fullBgPhoto = wantsPhotoBg
+      ? photoUrl || photoPool[(index + 2) % photoPool.length]
+      : '';
+    const hasPhotoBg = Boolean(fullBgPhoto);
+    const vs = getSlideVisualStyle(t, hasPhotoBg);
+
     const elements: CanvasElement[] = [
+      ...(hasPhotoBg ? [createPhotoBackdropScrim(false)] : []),
       {
         id: uid('rect'),
         type: 'rect',
@@ -617,7 +1031,7 @@ export function buildAcademicWaveDeck(
         y: 22,
         width: 168,
         height: 24,
-        text: truncateText((s.tag || `${index + 1}-BO'LIM`).toUpperCase(), 20),
+        text: truncateText((s.tag || loc.sectionTag(index)).toUpperCase(), 20),
         fontFamily: 'Plus Jakarta Sans, sans-serif',
         fontSize: 11,
         fontWeight: 'bold',
@@ -631,11 +1045,11 @@ export function buildAcademicWaveDeck(
         y: 62,
         width: 820,
         height: 44,
-        text: s.title || 'Mavzu qismi',
-        fontFamily: t.headingFont,
+        text: s.title || loc.sectionTitleFallback,
+        fontFamily: vs.headingFont,
         fontSize: 26,
         fontWeight: 'bold',
-        color: t.headingColor,
+        color: vs.headingColor,
         textAlign: 'left',
       },
     ];
@@ -650,10 +1064,10 @@ export function buildAcademicWaveDeck(
         width: 820,
         height: 28,
         text: s.subtitle,
-        fontFamily: t.bodyFont,
+        fontFamily: vs.bodyFont,
         fontSize: 13,
         fontWeight: 'normal',
-        color: t.mutedColor,
+        color: vs.mutedColor,
         textAlign: 'left',
       });
       bodyStartY = 138;
@@ -675,7 +1089,7 @@ export function buildAcademicWaveDeck(
         y: bodyStartY + 42,
         width: endX - startX,
         height: 5,
-        fill: t.dividerColor,
+        fill: vs.dividerColor,
         stroke: 'transparent',
         strokeWidth: 0,
         borderRadius: 2,
@@ -683,7 +1097,23 @@ export function buildAcademicWaveDeck(
 
       nodes.forEach((b, i) => {
         const cx = startX + i * stepX;
-        const colW = Math.min(156, Math.floor(740 / count) - 8);
+        const colW = Math.min(168, Math.floor(820 / count) - 8);
+        const cardX = Math.max(36, cx - colW / 2 + 18);
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: cardX - 6,
+            y: bodyStartY + 68,
+            width: colW + 12,
+            height: 196,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('circle'),
@@ -700,47 +1130,62 @@ export function buildAcademicWaveDeck(
           {
             id: uid('txt'),
             type: 'text',
-            x: Math.max(36, cx - colW / 2 + 18),
+            x: cardX,
             y: bodyStartY + 76,
             width: colW,
             height: 34,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 14,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'center',
           },
           {
             id: uid('txt'),
             type: 'text',
-            x: Math.max(36, cx - colW / 2 + 18),
+            x: cardX,
             y: bodyStartY + 114,
             width: colW,
-            height: 150,
+            height: 142,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 12,
             fontWeight: 'normal',
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'center',
           }
         );
       });
 
       if (s.footerCallout) {
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: 56,
+            y: 422,
+            width: 800,
+            height: 54,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push({
           id: uid('txt'),
           type: 'text',
-          x: 64,
+          x: 68,
           y: 430,
-          width: 780,
-          height: 54,
+          width: 776,
+          height: 44,
           text: s.footerCallout,
-          fontFamily: t.headingFont,
-          fontSize: 15,
+          fontFamily: vs.headingFont,
+          fontSize: 14,
           fontWeight: 'bold',
-          color: t.headingColor,
+          color: vs.headingColor,
           textAlign: 'center',
         });
       }
@@ -783,17 +1228,32 @@ export function buildAcademicWaveDeck(
 
       rows.forEach((row, rIdx) => {
         const ry = bodyStartY + 38 + rIdx * 52;
-        elements.push({
-          id: uid('rect'),
-          type: 'rect',
-          x: 52,
-          y: ry,
-          width: 828,
-          height: 1,
-          fill: t.dividerColor,
-          stroke: 'transparent',
-          strokeWidth: 0,
-        });
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: 46,
+            y: ry + 2,
+            width: 840,
+            height: 44,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 8,
+          });
+        } else {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: 52,
+            y: ry,
+            width: 828,
+            height: 1,
+            fill: vs.dividerColor,
+            stroke: 'transparent',
+            strokeWidth: 0,
+          });
+        }
         row.slice(0, 3).forEach((cell, cIdx) => {
           elements.push({
             id: uid('txt'),
@@ -801,12 +1261,12 @@ export function buildAcademicWaveDeck(
             x: colXs[cIdx],
             y: ry + 8,
             width: colWidths[cIdx],
-            height: 40,
+            height: 36,
             text: cell,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 13,
             fontWeight: cIdx === 0 ? 'bold' : 'normal',
-            color: cIdx === 0 ? t.headingColor : t.bodyColor,
+            color: cIdx === 0 ? vs.headingColor : vs.bodyColor,
             textAlign: 'left',
           });
         });
@@ -821,22 +1281,37 @@ export function buildAcademicWaveDeck(
           width: 780,
           height: 28,
           text: s.footerCallout,
-          fontFamily: t.bodyFont,
+          fontFamily: vs.bodyFont,
           fontSize: 12,
           fontStyle: 'italic',
-          color: t.mutedColor,
+          color: vs.mutedColor,
           textAlign: 'left',
         });
       }
     } else if (s.layout === 'steps') {
       blocks.slice(0, 5).forEach((b, i) => {
         const sy = bodyStartY + 8 + i * 64;
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: 48,
+            y: sy - 6,
+            width: 834,
+            height: 54,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('circle'),
             type: 'circle',
             x: 62,
-            y: sy,
+            y: sy + 4,
             width: 34,
             height: 34,
             fill: accents[i % accents.length],
@@ -848,7 +1323,7 @@ export function buildAcademicWaveDeck(
             id: uid('txt'),
             type: 'text',
             x: 62,
-            y: sy + 5,
+            y: sy + 9,
             width: 34,
             height: 26,
             text: String(i + 1),
@@ -862,81 +1337,98 @@ export function buildAcademicWaveDeck(
             id: uid('txt'),
             type: 'text',
             x: 112,
-            y: sy + 2,
+            y: sy + 4,
             width: 170,
             height: 34,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 15,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'left',
           },
           {
             id: uid('txt'),
             type: 'text',
             x: 290,
-            y: sy + 2,
-            width: 560,
-            height: 54,
+            y: sy + 4,
+            width: 576,
+            height: 46,
             text: b.body,
-            fontFamily: t.bodyFont,
-            fontSize: 14,
+            fontFamily: vs.bodyFont,
+            fontSize: 13,
             fontWeight: 'normal',
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
       });
     } else if (
-      Boolean(photoUrl) &&
+      (hasPhotoBg || Boolean(photoUrl)) &&
       (s.layout === 'split_image_right' || s.layout === 'split_image_left')
     ) {
       const isRight = s.layout === 'split_image_right';
-      const imgX = isRight ? 542 : 48;
-      const imgY = bodyStartY + 26;
-      const textX = isRight ? 48 : 444;
-      const textW = 470;
+      const textX = hasPhotoBg ? (isRight ? 46 : 368) : isRight ? 48 : 444;
+      const textW = hasPhotoBg ? 544 : 470;
 
-      elements.push(
-        {
-          id: uid('rect'),
-          type: 'rect',
-          x: imgX - 6,
-          y: imgY - 6,
-          width: 384,
-          height: 290,
-          fill: t.surfaceFill,
-          stroke: t.surfaceStroke,
-          strokeWidth: 1,
-          borderRadius: 18,
-          shadow: true,
-        },
-        {
-          id: uid('img'),
-          type: 'image',
-          x: imgX,
-          y: imgY,
-          width: 372,
-          height: 278,
-          src: photoUrl,
-          imageFit: 'cover',
-          borderRadius: 14,
-          shadow: true,
-        }
-      );
+      if (!hasPhotoBg && photoUrl) {
+        const imgX = isRight ? 542 : 48;
+        const imgY = bodyStartY + 26;
+        elements.push(
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: imgX - 6,
+            y: imgY - 6,
+            width: 384,
+            height: 290,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 18,
+            shadow: true,
+          },
+          {
+            id: uid('img'),
+            type: 'image',
+            x: imgX,
+            y: imgY,
+            width: 372,
+            height: 278,
+            src: photoUrl,
+            imageFit: 'cover',
+            borderRadius: 14,
+            shadow: true,
+          }
+        );
+      }
 
       blocks.slice(0, 3).forEach((b, i) => {
         const cy = bodyStartY + 6 + i * 112;
         const barCol = accents[(index + i) % accents.length];
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: textX,
+            y: cy - 4,
+            width: textW,
+            height: 102,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('rect'),
             type: 'rect',
             x: textX,
-            y: cy,
-            width: 6,
-            height: 98,
+            y: hasPhotoBg ? cy - 4 : cy,
+            width: 7,
+            height: hasPhotoBg ? 102 : 98,
             fill: barCol,
             stroke: 'transparent',
             strokeWidth: 0,
@@ -946,29 +1438,29 @@ export function buildAcademicWaveDeck(
           {
             id: uid('txt'),
             type: 'text',
-            x: textX + 16,
-            y: cy,
-            width: textW - 20,
+            x: textX + 18,
+            y: cy + 2,
+            width: textW - 28,
             height: 28,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 16,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'left',
           },
           {
             id: uid('txt'),
             type: 'text',
-            x: textX + 16,
-            y: cy + 30,
-            width: textW - 20,
-            height: 70,
+            x: textX + 18,
+            y: cy + 32,
+            width: textW - 28,
+            height: 64,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 13,
             fontWeight: 'normal',
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
@@ -979,14 +1471,14 @@ export function buildAcademicWaveDeck(
           id: uid('txt'),
           type: 'text',
           x: textX + 16,
-          y: bodyStartY + 330,
+          y: bodyStartY + 334,
           width: textW - 20,
           height: 24,
           text: s.footerCallout,
-          fontFamily: t.bodyFont,
+          fontFamily: vs.bodyFont,
           fontSize: 12,
           fontStyle: 'italic',
-          color: t.mutedColor,
+          color: vs.mutedColor,
           textAlign: 'left',
         });
       }
@@ -998,14 +1490,29 @@ export function buildAcademicWaveDeck(
         const cx = 52 + col * 426;
         const cy = bodyStartY + 8 + row * 156;
         const cw = 398;
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: cx,
+            y: cy - 4,
+            width: cw + 14,
+            height: 144,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('rect'),
             type: 'rect',
             x: cx,
-            y: cy,
+            y: hasPhotoBg ? cy - 4 : cy,
             width: 7,
-            height: 138,
+            height: hasPhotoBg ? 144 : 138,
             fill: accents[i % accents.length],
             stroke: 'transparent',
             strokeWidth: 0,
@@ -1017,13 +1524,13 @@ export function buildAcademicWaveDeck(
             type: 'text',
             x: cx + 18,
             y: cy + 4,
-            width: cw,
+            width: cw - 12,
             height: 30,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 16,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'left',
           },
           {
@@ -1031,13 +1538,13 @@ export function buildAcademicWaveDeck(
             type: 'text',
             x: cx + 18,
             y: cy + 38,
-            width: cw,
+            width: cw - 12,
             height: 96,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 13,
             fontWeight: 'normal',
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
@@ -1052,16 +1559,31 @@ export function buildAcademicWaveDeck(
           width: 780,
           height: 54,
           text: s.footerCallout,
-          fontFamily: t.headingFont,
+          fontFamily: vs.headingFont,
           fontSize: 14,
           fontWeight: 'bold',
-          color: t.headingColor,
+          color: vs.headingColor,
           textAlign: 'left',
         });
       }
     } else if (s.layout === 'schedule') {
       blocks.slice(0, 6).forEach((b, i) => {
         const sy = bodyStartY + 8 + i * 56;
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: 46,
+            y: sy - 5,
+            width: 836,
+            height: 46,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 10,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('rect'),
@@ -1095,13 +1617,13 @@ export function buildAcademicWaveDeck(
             type: 'text',
             x: 218,
             y: sy + 4,
-            width: 640,
-            height: 44,
+            width: 650,
+            height: 40,
             text: b.badge ? `${b.heading} — ${b.body}` : b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 14,
             fontWeight: 'normal',
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
@@ -1109,14 +1631,29 @@ export function buildAcademicWaveDeck(
     } else if (s.layout === 'case_analysis') {
       blocks.slice(0, 3).forEach((b, i) => {
         const cx = 52 + i * 282;
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: cx,
+            y: bodyStartY + 4,
+            width: 268,
+            height: 146,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('rect'),
             type: 'rect',
             x: cx,
-            y: bodyStartY + 8,
+            y: hasPhotoBg ? bodyStartY + 4 : bodyStartY + 8,
             width: 7,
-            height: 128,
+            height: hasPhotoBg ? 146 : 128,
             fill: accents[i % accents.length],
             stroke: 'transparent',
             strokeWidth: 0,
@@ -1128,13 +1665,13 @@ export function buildAcademicWaveDeck(
             type: 'text',
             x: cx + 18,
             y: bodyStartY + 10,
-            width: 242,
+            width: 240,
             height: 28,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 15,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'left',
           },
           {
@@ -1142,13 +1679,13 @@ export function buildAcademicWaveDeck(
             type: 'text',
             x: cx + 18,
             y: bodyStartY + 42,
-            width: 242,
+            width: 240,
             height: 102,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 13,
             fontWeight: 'normal',
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
@@ -1173,8 +1710,8 @@ export function buildAcademicWaveDeck(
             y: by,
             width: 800,
             height: 26,
-            fill: t.surfaceFill,
-            stroke: t.surfaceStroke,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
             strokeWidth: 1,
             borderRadius: 6,
             shadow: true,
@@ -1187,22 +1724,22 @@ export function buildAcademicWaveDeck(
             width: 772,
             height: 22,
             text: `${i + 1}. ${line.replace(/^\d+\.\s*/, '')}`,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 12,
             fontWeight: 'normal',
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
       });
     } else if (s.layout === 'highlight_note') {
       const isRight = index % 2 === 0;
-      const imgX = isRight ? 542 : 48;
-      const imgY = bodyStartY + 24;
-      const textX = isRight ? 48 : 444;
-      const textW = 470;
+      const textX = hasPhotoBg ? (isRight ? 46 : 368) : photoUrl ? (isRight ? 48 : 444) : 52;
+      const textW = hasPhotoBg ? 544 : photoUrl ? 470 : 800;
 
-      if (photoUrl) {
+      if (!hasPhotoBg && photoUrl) {
+        const imgX = isRight ? 542 : 48;
+        const imgY = bodyStartY + 24;
         elements.push(
           {
             id: uid('rect'),
@@ -1211,8 +1748,8 @@ export function buildAcademicWaveDeck(
             y: imgY - 6,
             width: 384,
             height: 290,
-            fill: t.surfaceFill,
-            stroke: t.surfaceStroke,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
             strokeWidth: 1,
             borderRadius: 18,
             shadow: true,
@@ -1233,17 +1770,32 @@ export function buildAcademicWaveDeck(
       }
 
       blocks.slice(0, 2).forEach((b, i) => {
-        const by = bodyStartY + 8 + i * 114;
+        const by = bodyStartY + 8 + i * 124;
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: textX,
+            y: by - 4,
+            width: textW,
+            height: 112,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('txt'),
             type: 'text',
-            x: photoUrl ? textX : 52,
-            y: by,
-            width: photoUrl ? textW - 20 : 800,
+            x: hasPhotoBg ? textX + 18 : textX,
+            y: by + 2,
+            width: textW - 24,
             height: 28,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 16,
             fontWeight: 'bold',
             color: accents[i % accents.length],
@@ -1252,47 +1804,77 @@ export function buildAcademicWaveDeck(
           {
             id: uid('txt'),
             type: 'text',
-            x: photoUrl ? textX : 52,
-            y: by + 30,
-            width: photoUrl ? textW - 20 : 800,
+            x: hasPhotoBg ? textX + 18 : textX,
+            y: by + 32,
+            width: textW - 24,
             height: 76,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 14,
             fontWeight: 'normal',
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
       });
 
       if (s.footerCallout) {
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: textX,
+            y: 412,
+            width: textW,
+            height: 56,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push({
           id: uid('txt'),
           type: 'text',
-          x: photoUrl ? textX : 72,
-          y: 416,
-          width: photoUrl ? textW - 20 : 750,
-          height: 54,
+          x: hasPhotoBg ? textX + 18 : photoUrl ? textX : 72,
+          y: 420,
+          width: textW - 28,
+          height: 44,
           text: s.footerCallout,
-          fontFamily: t.headingFont,
+          fontFamily: vs.headingFont,
           fontSize: 14,
           fontWeight: 'bold',
-          color: t.headingColor,
+          color: vs.headingColor,
           textAlign: 'left',
         });
       }
     } else {
       blocks.slice(0, 3).forEach((b, i) => {
         const cx = 52 + i * 286;
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: cx,
+            y: bodyStartY + 4,
+            width: 274,
+            height: 294,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('rect'),
             type: 'rect',
             x: cx,
-            y: bodyStartY + 8,
+            y: hasPhotoBg ? bodyStartY + 4 : bodyStartY + 8,
             width: 7,
-            height: 290,
+            height: hasPhotoBg ? 294 : 290,
             fill: accents[i % accents.length],
             stroke: 'transparent',
             strokeWidth: 0,
@@ -1303,28 +1885,28 @@ export function buildAcademicWaveDeck(
             id: uid('txt'),
             type: 'text',
             x: cx + 18,
-            y: bodyStartY + 10,
-            width: 250,
+            y: bodyStartY + 14,
+            width: 244,
             height: 32,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 16,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'left',
           },
           {
             id: uid('txt'),
             type: 'text',
             x: cx + 18,
-            y: bodyStartY + 46,
-            width: 250,
-            height: 248,
+            y: bodyStartY + 50,
+            width: 244,
+            height: 242,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 13,
             fontWeight: 'normal',
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
@@ -1335,14 +1917,14 @@ export function buildAcademicWaveDeck(
           id: uid('txt'),
           type: 'text',
           x: 52,
-          y: 432,
+          y: 446,
           width: 780,
-          height: 48,
+          height: 44,
           text: s.footerCallout,
-          fontFamily: t.bodyFont,
+          fontFamily: vs.bodyFont,
           fontSize: 13,
           fontStyle: 'italic',
-          color: t.mutedColor,
+          color: vs.mutedColor,
           textAlign: 'left',
         });
       }
@@ -1357,7 +1939,7 @@ export function buildAcademicWaveDeck(
         y: 510,
         width: 878,
         height: 2,
-        fill: t.dividerColor,
+        fill: vs.dividerColor,
         stroke: 'transparent',
         strokeWidth: 0,
       },
@@ -1369,10 +1951,10 @@ export function buildAcademicWaveDeck(
         width: 720,
         height: 20,
         text: footerLabel,
-        fontFamily: t.bodyFont,
+        fontFamily: vs.bodyFont,
         fontSize: 10,
         fontWeight: 'normal',
-        color: t.mutedColor,
+        color: vs.mutedColor,
         textAlign: 'left',
       },
       {
@@ -1386,17 +1968,17 @@ export function buildAcademicWaveDeck(
         fontFamily: 'JetBrains Mono, monospace',
         fontSize: 10,
         fontWeight: 'bold',
-        color: t.headingColor,
+        color: vs.headingColor,
         textAlign: 'right',
       }
     );
 
-    const pageBg = index % 2 === 0 ? t.pageBg : t.altPageBg;
+    const pageBg = hasPhotoBg ? '#0F172A' : index % 2 === 0 ? t.pageBg : t.altPageBg;
     pages.push({
       id: uid('wave_s'),
       title: s.title,
       background: pageBg,
-      backgroundImage: contentBgUri,
+      backgroundImage: hasPhotoBg ? fullBgPhoto : contentBgUri,
       elements,
     });
   });
@@ -1407,7 +1989,12 @@ export function buildAcademicWaveDeck(
     .map((r) => toPlainText(r).trim())
     .filter(Boolean);
   const lastNum = totalContentSlides.length + 3;
+  const refsBgPhoto = wantsPhotoBg ? photoPool[(totalContentSlides.length + 2) % photoPool.length] : '';
+  const hasRefsPhotoBg = Boolean(refsBgPhoto);
+  const refVs = getSlideVisualStyle(t, hasRefsPhotoBg);
+
   const refElements: CanvasElement[] = [
+    ...(hasRefsPhotoBg ? [createPhotoBackdropScrim(false)] : []),
     {
       id: uid('rect'),
       type: 'rect',
@@ -1428,7 +2015,7 @@ export function buildAcademicWaveDeck(
       y: 22,
       width: 152,
       height: 24,
-      text: 'MANBALAR',
+      text: loc.refsBadge,
       fontFamily: 'Plus Jakarta Sans, sans-serif',
       fontSize: 11,
       fontWeight: 'bold',
@@ -1442,23 +2029,38 @@ export function buildAcademicWaveDeck(
       y: 62,
       width: 700,
       height: 44,
-      text: 'Foydalanilgan manbalar',
-      fontFamily: t.headingFont,
+      text: loc.refsTitle,
+      fontFamily: refVs.headingFont,
       fontSize: 28,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: refVs.headingColor,
       textAlign: 'left',
     },
   ];
 
   refs.forEach((refText, i) => {
-    const ry = 136 + i * 54;
+    const ry = 132 + i * 56;
+    if (hasRefsPhotoBg) {
+      refElements.push({
+        id: uid('rect'),
+        type: 'rect',
+        x: 50,
+        y: ry - 6,
+        width: 830,
+        height: 46,
+        fill: refVs.surfaceFill,
+        stroke: refVs.surfaceStroke,
+        strokeWidth: 1,
+        borderRadius: 10,
+        shadow: true,
+      });
+    }
     refElements.push(
       {
         id: uid('circle'),
         type: 'circle',
         x: 64,
-        y: ry,
+        y: ry + 3,
         width: 28,
         height: 28,
         fill: accents[i % accents.length],
@@ -1470,7 +2072,7 @@ export function buildAcademicWaveDeck(
         id: uid('txt'),
         type: 'text',
         x: 64,
-        y: ry + 4,
+        y: ry + 7,
         width: 28,
         height: 22,
         text: String(i + 1),
@@ -1484,14 +2086,14 @@ export function buildAcademicWaveDeck(
         id: uid('txt'),
         type: 'text',
         x: 108,
-        y: ry,
+        y: ry + 1,
         width: 750,
-        height: 44,
+        height: 40,
         text: refText,
-        fontFamily: t.bodyFont,
+        fontFamily: refVs.bodyFont,
         fontSize: 13,
         fontWeight: 'normal',
-        color: t.bodyColor,
+        color: refVs.bodyColor,
         textAlign: 'left',
       }
     );
@@ -1505,7 +2107,7 @@ export function buildAcademicWaveDeck(
       y: 510,
       width: 878,
       height: 2,
-      fill: t.dividerColor,
+      fill: refVs.dividerColor,
       stroke: 'transparent',
       strokeWidth: 0,
     },
@@ -1517,9 +2119,9 @@ export function buildAcademicWaveDeck(
       width: 720,
       height: 20,
       text: footerLabel,
-      fontFamily: t.bodyFont,
+      fontFamily: refVs.bodyFont,
       fontSize: 10,
-      color: t.mutedColor,
+      color: refVs.mutedColor,
       textAlign: 'left',
     },
     {
@@ -1533,16 +2135,16 @@ export function buildAcademicWaveDeck(
       fontFamily: 'JetBrains Mono, monospace',
       fontSize: 10,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: refVs.headingColor,
       textAlign: 'right',
     }
   );
 
   pages.push({
     id: uid('wave_refs'),
-    title: 'Manbalar',
-    background: t.pageBg,
-    backgroundImage: contentBgUri,
+    title: loc.refsTab,
+    background: hasRefsPhotoBg ? '#0F172A' : t.pageBg,
+    backgroundImage: hasRefsPhotoBg ? refsBgPhoto : contentBgUri,
     elements: refElements,
   });
 
@@ -1560,44 +2162,57 @@ export function buildWhiteCardDeck(
   meta: TemplateMetadata
 ): CanvasPage[] {
   const t = getSlideTheme(meta.designTheme || 'clean_white');
+  const loc = SLIDE_LOCALES[meta.language || 'uz'];
   const accents = t.accents;
   const cardBg = t.pageBg;
   const pages: CanvasPage[] = [];
   const totalContentSlides = data.slides || [];
-  const footerLabel = (data.footerTopic || data.deckTitle || 'TAQDIMOT').toUpperCase();
+  const footerLabel = (data.footerTopic || data.deckTitle || loc.footerFallback).toUpperCase();
 
-  const wcHeroPhoto = resolveHeroPhotoUrl(data.topicImages);
+  const photoPool = resolveDeckPhotoPool(data);
+  const wantsPhotoBg = meta.photoBackgroundMode !== false && photoPool.length > 0;
+  const titlePhoto = wantsPhotoBg ? photoPool[0] : '';
+  const hasTitlePhotoBg = Boolean(titlePhoto);
+  const titleVs = getSlideVisualStyle(t, hasTitlePhotoBg);
+
+  const wcHeroPhoto = !hasTitlePhotoBg ? resolveHeroPhotoUrl(data.topicImages) : '';
+  const hasHeroPhoto = Boolean(wcHeroPhoto);
+
   const wcTitleElems: CanvasElement[] = [
-    {
-      id: uid('circle'),
-      type: 'circle',
-      x: 760,
-      y: -74,
-      width: 245,
-      height: 245,
-      fill: accents[1] || '#FCD34D',
-      stroke: 'transparent',
-      strokeWidth: 0,
-      shadow: true,
-    },
-    {
-      id: uid('circle'),
-      type: 'circle',
-      x: 836,
-      y: 396,
-      width: 170,
-      height: 170,
-      fill: accents[4] || t.secondaryAccent,
-      stroke: 'transparent',
-      strokeWidth: 0,
-      shadow: true,
-    },
+    ...(hasTitlePhotoBg
+      ? [createPhotoBackdropScrim(true)]
+      : [
+          {
+            id: uid('circle'),
+            type: 'circle' as const,
+            x: 760,
+            y: -74,
+            width: 245,
+            height: 245,
+            fill: accents[1] || '#FCD34D',
+            stroke: 'transparent',
+            strokeWidth: 0,
+            shadow: true,
+          },
+          {
+            id: uid('circle'),
+            type: 'circle' as const,
+            x: 836,
+            y: 396,
+            width: 170,
+            height: 170,
+            fill: accents[4] || t.secondaryAccent,
+            stroke: 'transparent',
+            strokeWidth: 0,
+            shadow: true,
+          },
+        ]),
     {
       id: uid('rect'),
       type: 'rect',
       x: 38,
       y: 38,
-      width: 172,
+      width: 196,
       height: 36,
       fill: t.primaryAccent,
       stroke: 'transparent',
@@ -1610,9 +2225,9 @@ export function buildWhiteCardDeck(
       type: 'text',
       x: 38,
       y: 42,
-      width: 172,
+      width: 196,
       height: 28,
-      text: truncateText((meta.subject || 'TAQDIMOT').toUpperCase(), 20),
+      text: truncateText((meta.subject || loc.presentationBadge).toUpperCase(), 22),
       fontFamily: 'Plus Jakarta Sans, sans-serif',
       fontSize: 11,
       fontWeight: 'bold',
@@ -1623,14 +2238,14 @@ export function buildWhiteCardDeck(
       id: uid('txt'),
       type: 'text',
       x: 52,
-      y: 112,
-      width: wcHeroPhoto ? 470 : 700,
-      height: 156,
-      text: data.deckTitle || 'Taqdimot mavzusi',
-      fontFamily: t.headingFont,
+      y: 108,
+      width: hasHeroPhoto ? 470 : 720,
+      height: 152,
+      text: data.deckTitle || loc.topicFallback,
+      fontFamily: titleVs.headingFont,
       fontSize: 34,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: titleVs.headingColor,
       textAlign: 'left',
       lineHeight: 1.18,
     },
@@ -1638,25 +2253,25 @@ export function buildWhiteCardDeck(
       id: uid('txt'),
       type: 'text',
       x: 52,
-      y: 262,
-      width: wcHeroPhoto ? 456 : 660,
+      y: 258,
+      width: hasHeroPhoto ? 456 : 680,
       height: 54,
-      text: data.deckSubtitle || 'Asosiy mazmun va tahlil',
-      fontFamily: t.bodyFont,
+      text: data.deckSubtitle || loc.wcSubtitleFallback,
+      fontFamily: titleVs.bodyFont,
       fontSize: 15,
       fontWeight: 'normal',
-      color: t.mutedColor,
+      color: titleVs.mutedColor,
       textAlign: 'left',
     },
     {
       id: uid('rect'),
       type: 'rect',
       x: 52,
-      y: 334,
-      width: 456,
+      y: 332,
+      width: hasTitlePhotoBg ? 540 : 456,
       height: 92,
-      fill: t.surfaceFill,
-      stroke: t.surfaceStroke,
+      fill: titleVs.surfaceFill,
+      stroke: titleVs.surfaceStroke,
       strokeWidth: 1,
       borderRadius: 14,
       shadow: true,
@@ -1665,20 +2280,20 @@ export function buildWhiteCardDeck(
       id: uid('txt'),
       type: 'text',
       x: 68,
-      y: 344,
-      width: 424,
+      y: 342,
+      width: hasTitlePhotoBg ? 508 : 424,
       height: 74,
       text: [
-        meta.institution || data.institution || "Oliy ta'lim muassasasi",
-        meta.faculty ? `Fakultet: ${meta.faculty}` : '',
-        meta.department ? `Kafedra: ${meta.department}` : '',
+        meta.institution || data.institution || loc.institutionDefault,
+        meta.faculty ? `${loc.faculty}: ${meta.faculty}` : '',
+        meta.department ? `${loc.department}: ${meta.department}` : '',
       ]
         .filter(Boolean)
         .join('\n'),
       fontFamily: 'Plus Jakarta Sans, sans-serif',
       fontSize: 12,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: titleVs.headingColor,
       textAlign: 'left',
       lineHeight: 1.38,
     },
@@ -1686,26 +2301,26 @@ export function buildWhiteCardDeck(
       id: uid('txt'),
       type: 'text',
       x: 52,
-      y: 442,
-      width: 680,
-      height: 76,
+      y: 444,
+      width: 840,
+      height: 60,
       text: [
-        `Tayyorladi: ${meta.authorName || '__________________'}`,
-        meta.course ? `Kurs: ${meta.course}` : '',
-        meta.groupName ? `Guruh: ${meta.groupName}` : '',
-        meta.teacher ? `Tekshirdi: ${meta.teacher}` : '',
+        `${loc.author}: ${meta.authorName || '__________________'}`,
+        meta.course ? `${loc.course}: ${meta.course}` : '',
+        meta.groupName ? `${loc.group}: ${meta.groupName}` : '',
+        meta.teacher ? `${loc.reviewer}: ${meta.teacher}` : '',
       ]
         .filter(Boolean)
         .join('   |   '),
-      fontFamily: t.bodyFont,
+      fontFamily: titleVs.bodyFont,
       fontSize: 12,
-      color: t.mutedColor,
+      color: titleVs.mutedColor,
       textAlign: 'left',
       lineHeight: 1.35,
     },
   ];
 
-  if (wcHeroPhoto) {
+  if (hasHeroPhoto) {
     wcTitleElems.push(
       {
         id: uid('rect'),
@@ -1714,8 +2329,8 @@ export function buildWhiteCardDeck(
         y: 112,
         width: 376,
         height: 286,
-        fill: t.surfaceFill,
-        stroke: t.surfaceStroke,
+        fill: titleVs.surfaceFill,
+        stroke: titleVs.surfaceStroke,
         strokeWidth: 1,
         borderRadius: 22,
         shadow: true,
@@ -1738,20 +2353,26 @@ export function buildWhiteCardDeck(
   // SLIDE 1: Card Title Slide
   pages.push({
     id: uid('wc_s1'),
-    title: 'Titul',
-    background: cardBg,
+    title: loc.titleTab,
+    background: hasTitlePhotoBg ? '#0F172A' : cardBg,
+    backgroundImage: hasTitlePhotoBg ? titlePhoto : undefined,
     elements: wcTitleElems,
   });
 
   // SLIDE 2: KIRISH / Taqdimot tuzilishi
   const planItems = (data.planItems || []).slice(0, 4);
+  const planPhoto = wantsPhotoBg ? photoPool[1 % photoPool.length] : '';
+  const hasPlanPhotoBg = Boolean(planPhoto);
+  const planVs = getSlideVisualStyle(t, hasPlanPhotoBg);
+
   const s2Elems: CanvasElement[] = [
+    ...(hasPlanPhotoBg ? [createPhotoBackdropScrim(false)] : []),
     {
       id: uid('rect'),
       type: 'rect',
       x: 32,
       y: 18,
-      width: 112,
+      width: 124,
       height: 28,
       fill: accents[1] || t.secondaryAccent,
       stroke: 'transparent',
@@ -1764,9 +2385,9 @@ export function buildWhiteCardDeck(
       type: 'text',
       x: 32,
       y: 22,
-      width: 112,
+      width: 124,
       height: 22,
-      text: 'KIRISH',
+      text: loc.introBadge,
       fontFamily: 'Plus Jakarta Sans, sans-serif',
       fontSize: 11,
       fontWeight: 'bold',
@@ -1778,13 +2399,13 @@ export function buildWhiteCardDeck(
       type: 'text',
       x: 42,
       y: 62,
-      width: 680,
+      width: 720,
       height: 44,
-      text: 'Taqdimot tuzilishi',
-      fontFamily: t.headingFont,
+      text: loc.structureHeading,
+      fontFamily: planVs.headingFont,
       fontSize: 28,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: planVs.headingColor,
       textAlign: 'left',
     },
     {
@@ -1792,12 +2413,12 @@ export function buildWhiteCardDeck(
       type: 'text',
       x: 42,
       y: 106,
-      width: 720,
+      width: 780,
       height: 26,
-      text: "Bo'limlar mantiqiy ketma-ketlikda va amaliy misollar bilan yoritildi.",
-      fontFamily: t.bodyFont,
+      text: loc.structureSub,
+      fontFamily: planVs.bodyFont,
       fontSize: 13,
-      color: t.mutedColor,
+      color: planVs.mutedColor,
       textAlign: 'left',
     },
   ];
@@ -1838,8 +2459,8 @@ export function buildWhiteCardDeck(
         y: ry,
         width: 786,
         height: 50,
-        fill: t.surfaceFill,
-        stroke: t.surfaceStroke,
+        fill: planVs.surfaceFill,
+        stroke: planVs.surfaceStroke,
         strokeWidth: 1,
         borderRadius: 12,
         shadow: true,
@@ -1852,10 +2473,10 @@ export function buildWhiteCardDeck(
         width: 746,
         height: 30,
         text: item.title,
-        fontFamily: t.headingFont,
+        fontFamily: planVs.headingFont,
         fontSize: 15,
         fontWeight: 'bold',
-        color: t.headingColor,
+        color: planVs.headingColor,
         textAlign: 'left',
       }
     );
@@ -1869,7 +2490,7 @@ export function buildWhiteCardDeck(
       y: 508,
       width: 880,
       height: 2,
-      fill: t.dividerColor,
+      fill: planVs.dividerColor,
       stroke: 'transparent',
       strokeWidth: 0,
     },
@@ -1881,9 +2502,9 @@ export function buildWhiteCardDeck(
       width: 720,
       height: 20,
       text: footerLabel,
-      fontFamily: t.bodyFont,
+      fontFamily: planVs.bodyFont,
       fontSize: 10,
-      color: t.mutedColor,
+      color: planVs.mutedColor,
       textAlign: 'left',
     },
     {
@@ -1897,15 +2518,16 @@ export function buildWhiteCardDeck(
       fontFamily: 'JetBrains Mono, monospace',
       fontSize: 10,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: planVs.headingColor,
       textAlign: 'right',
     }
   );
 
   pages.push({
     id: uid('wc_s2'),
-    title: 'Taqdimot tuzilishi',
-    background: cardBg,
+    title: loc.structureHeading,
+    background: hasPlanPhotoBg ? '#0F172A' : cardBg,
+    backgroundImage: hasPlanPhotoBg ? planPhoto : undefined,
     elements: s2Elems,
   });
 
@@ -1914,13 +2536,20 @@ export function buildWhiteCardDeck(
     const slideNum = index + 3;
     const pillColor = accents[index % accents.length];
     const photoUrl = resolveSlidePhotoUrl(s);
+    const fullBgPhoto = wantsPhotoBg
+      ? photoUrl || photoPool[(index + 2) % photoPool.length]
+      : '';
+    const hasPhotoBg = Boolean(fullBgPhoto);
+    const vs = getSlideVisualStyle(t, hasPhotoBg);
+
     const elements: CanvasElement[] = [
+      ...(hasPhotoBg ? [createPhotoBackdropScrim(false)] : []),
       {
         id: uid('rect'),
         type: 'rect',
         x: 32,
         y: 18,
-        width: 146,
+        width: 152,
         height: 28,
         fill: pillColor,
         stroke: 'transparent',
@@ -1933,9 +2562,9 @@ export function buildWhiteCardDeck(
         type: 'text',
         x: 32,
         y: 22,
-        width: 146,
+        width: 152,
         height: 22,
-        text: truncateText((s.tag || `${index + 1}-BO'LIM`).toUpperCase(), 18),
+        text: truncateText((s.tag || loc.sectionTag(index)).toUpperCase(), 20),
         fontFamily: 'Plus Jakarta Sans, sans-serif',
         fontSize: 11,
         fontWeight: 'bold',
@@ -1949,11 +2578,11 @@ export function buildWhiteCardDeck(
         y: 58,
         width: 876,
         height: 44,
-        text: s.title || 'Boʻlim',
-        fontFamily: t.headingFont,
+        text: s.title || loc.sectionTitleFallback,
+        fontFamily: vs.headingFont,
         fontSize: 26,
         fontWeight: 'bold',
-        color: t.headingColor,
+        color: vs.headingColor,
         textAlign: 'left',
       },
     ];
@@ -1968,9 +2597,9 @@ export function buildWhiteCardDeck(
         width: 870,
         height: 26,
         text: s.subtitle,
-        fontFamily: t.bodyFont,
+        fontFamily: vs.bodyFont,
         fontSize: 13,
-        color: t.mutedColor,
+        color: vs.mutedColor,
         textAlign: 'left',
       });
       bodyStartY = 138;
@@ -2027,8 +2656,8 @@ export function buildWhiteCardDeck(
               y: ry,
               width: colWidths[cIdx],
               height: 40,
-              fill: t.surfaceFill,
-              stroke: t.surfaceStroke,
+              fill: vs.surfaceFill,
+              stroke: vs.surfaceStroke,
               strokeWidth: 1,
               borderRadius: 6,
               shadow: true,
@@ -2041,10 +2670,10 @@ export function buildWhiteCardDeck(
               width: colWidths[cIdx] - 20,
               height: 28,
               text: cell,
-              fontFamily: t.bodyFont,
+              fontFamily: vs.bodyFont,
               fontSize: 12,
               fontWeight: cIdx === 0 ? 'bold' : 'normal',
-              color: cIdx === 0 ? t.headingColor : t.bodyColor,
+              color: cIdx === 0 ? vs.headingColor : vs.bodyColor,
               textAlign: 'left',
             }
           );
@@ -2064,7 +2693,7 @@ export function buildWhiteCardDeck(
         y: bodyStartY + 42,
         width: endX - startX,
         height: 5,
-        fill: t.dividerColor,
+        fill: vs.dividerColor,
         stroke: 'transparent',
         strokeWidth: 0,
         borderRadius: 2,
@@ -2072,7 +2701,23 @@ export function buildWhiteCardDeck(
 
       nodes.forEach((b, i) => {
         const cx = startX + i * stepX;
-        const colW = Math.min(160, Math.floor(780 / count) - 8);
+        const colW = Math.min(168, Math.floor(820 / count) - 8);
+        const cardX = Math.max(32, cx - colW / 2 + 18);
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: cardX - 6,
+            y: bodyStartY + 68,
+            width: colW + 12,
+            height: 184,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('circle'),
@@ -2089,28 +2734,28 @@ export function buildWhiteCardDeck(
           {
             id: uid('txt'),
             type: 'text',
-            x: Math.max(32, cx - colW / 2 + 18),
+            x: cardX,
             y: bodyStartY + 76,
             width: colW,
             height: 34,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 14,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'center',
           },
           {
             id: uid('txt'),
             type: 'text',
-            x: Math.max(32, cx - colW / 2 + 18),
+            x: cardX,
             y: bodyStartY + 114,
             width: colW,
-            height: 136,
+            height: 132,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 12,
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'center',
           }
         );
@@ -2125,8 +2770,8 @@ export function buildWhiteCardDeck(
             y: 410,
             width: 816,
             height: 58,
-            fill: t.surfaceFill,
-            stroke: t.surfaceStroke,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
             strokeWidth: 1,
             borderRadius: 12,
             shadow: true,
@@ -2139,10 +2784,10 @@ export function buildWhiteCardDeck(
             width: 776,
             height: 44,
             text: s.footerCallout,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 14,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'center',
           }
         );
@@ -2150,6 +2795,21 @@ export function buildWhiteCardDeck(
     } else if (s.layout === 'schedule') {
       blocks.slice(0, 6).forEach((b, i) => {
         const sy = bodyStartY + 8 + i * 56;
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: 48,
+            y: sy - 5,
+            width: 856,
+            height: 46,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 10,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('rect'),
@@ -2186,9 +2846,9 @@ export function buildWhiteCardDeck(
             width: 660,
             height: 42,
             text: b.badge ? `${b.heading} — ${b.body}` : b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 14,
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
@@ -2196,12 +2856,27 @@ export function buildWhiteCardDeck(
     } else if (s.layout === 'steps') {
       blocks.slice(0, 5).forEach((b, i) => {
         const sy = bodyStartY + 8 + i * 64;
+        if (hasPhotoBg) {
+          elements.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: 48,
+            y: sy - 6,
+            width: 848,
+            height: 54,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 12,
+            shadow: true,
+          });
+        }
         elements.push(
           {
             id: uid('circle'),
             type: 'circle',
             x: 62,
-            y: sy,
+            y: sy + 4,
             width: 34,
             height: 34,
             fill: accents[i % accents.length],
@@ -2213,7 +2888,7 @@ export function buildWhiteCardDeck(
             id: uid('txt'),
             type: 'text',
             x: 62,
-            y: sy + 5,
+            y: sy + 9,
             width: 34,
             height: 24,
             text: String(i + 1),
@@ -2227,27 +2902,27 @@ export function buildWhiteCardDeck(
             id: uid('txt'),
             type: 'text',
             x: 112,
-            y: sy + 2,
+            y: sy + 4,
             width: 170,
             height: 34,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 15,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'left',
           },
           {
             id: uid('txt'),
             type: 'text',
             x: 290,
-            y: sy + 2,
+            y: sy + 4,
             width: 590,
-            height: 52,
+            height: 46,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 13,
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
@@ -2266,8 +2941,8 @@ export function buildWhiteCardDeck(
             y: cy,
             width: 412,
             height: 116,
-            fill: t.surfaceFill,
-            stroke: t.surfaceStroke,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
             strokeWidth: 1,
             borderRadius: 12,
             shadow: true,
@@ -2292,10 +2967,10 @@ export function buildWhiteCardDeck(
             width: 374,
             height: 28,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 16,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'left',
           },
           {
@@ -2306,9 +2981,9 @@ export function buildWhiteCardDeck(
             width: 374,
             height: 64,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 13,
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
@@ -2323,8 +2998,8 @@ export function buildWhiteCardDeck(
             y: 426,
             width: 816,
             height: 52,
-            fill: t.surfaceFill,
-            stroke: t.surfaceStroke,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
             strokeWidth: 1,
             borderRadius: 12,
             shadow: true,
@@ -2340,48 +3015,50 @@ export function buildWhiteCardDeck(
             fontFamily: 'Plus Jakarta Sans, sans-serif',
             fontSize: 13,
             fontWeight: 'bold',
-            color: t.primaryAccent,
+            color: hasPhotoBg ? '#FDE68A' : t.primaryAccent,
             textAlign: 'center',
           }
         );
       }
     } else if (
-      Boolean(photoUrl) &&
+      (hasPhotoBg || Boolean(photoUrl)) &&
       (s.layout === 'split_image_right' || s.layout === 'split_image_left')
     ) {
       const isRight = s.layout === 'split_image_right';
-      const imgX = isRight ? 542 : 48;
-      const imgY = bodyStartY + 26;
-      const textX = isRight ? 48 : 444;
-      const textW = 470;
+      const textX = hasPhotoBg ? (isRight ? 46 : 368) : isRight ? 48 : 444;
+      const textW = hasPhotoBg ? 544 : 470;
 
-      elements.push(
-        {
-          id: uid('rect'),
-          type: 'rect',
-          x: imgX - 6,
-          y: imgY - 6,
-          width: 384,
-          height: 290,
-          fill: t.surfaceFill,
-          stroke: t.surfaceStroke,
-          strokeWidth: 1,
-          borderRadius: 18,
-          shadow: true,
-        },
-        {
-          id: uid('img'),
-          type: 'image',
-          x: imgX,
-          y: imgY,
-          width: 372,
-          height: 278,
-          src: photoUrl,
-          imageFit: 'cover',
-          borderRadius: 14,
-          shadow: true,
-        }
-      );
+      if (!hasPhotoBg && photoUrl) {
+        const imgX = isRight ? 542 : 48;
+        const imgY = bodyStartY + 26;
+        elements.push(
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: imgX - 6,
+            y: imgY - 6,
+            width: 384,
+            height: 290,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
+            strokeWidth: 1,
+            borderRadius: 18,
+            shadow: true,
+          },
+          {
+            id: uid('img'),
+            type: 'image',
+            x: imgX,
+            y: imgY,
+            width: 372,
+            height: 278,
+            src: photoUrl,
+            imageFit: 'cover',
+            borderRadius: 14,
+            shadow: true,
+          }
+        );
+      }
 
       blocks.slice(0, 3).forEach((b, i) => {
         const cy = bodyStartY + 6 + i * 112;
@@ -2394,8 +3071,8 @@ export function buildWhiteCardDeck(
             y: cy,
             width: textW,
             height: 98,
-            fill: t.surfaceFill,
-            stroke: t.surfaceStroke,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
             strokeWidth: 1,
             borderRadius: 12,
             shadow: true,
@@ -2420,10 +3097,10 @@ export function buildWhiteCardDeck(
             width: textW - 32,
             height: 26,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 16,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'left',
           },
           {
@@ -2434,9 +3111,9 @@ export function buildWhiteCardDeck(
             width: textW - 32,
             height: 52,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 13,
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
@@ -2451,10 +3128,10 @@ export function buildWhiteCardDeck(
           width: textW - 20,
           height: 24,
           text: s.footerCallout,
-          fontFamily: t.bodyFont,
+          fontFamily: vs.bodyFont,
           fontSize: 12,
           fontStyle: 'italic',
-          color: t.mutedColor,
+          color: vs.mutedColor,
           textAlign: 'left',
         });
       }
@@ -2470,8 +3147,8 @@ export function buildWhiteCardDeck(
             y: bodyStartY + 8,
             width: 274,
             height: 290,
-            fill: t.surfaceFill,
-            stroke: t.surfaceStroke,
+            fill: vs.surfaceFill,
+            stroke: vs.surfaceStroke,
             strokeWidth: 1,
             borderRadius: 12,
             shadow: true,
@@ -2496,10 +3173,10 @@ export function buildWhiteCardDeck(
             width: 240,
             height: 30,
             text: b.heading,
-            fontFamily: t.headingFont,
+            fontFamily: vs.headingFont,
             fontSize: 16,
             fontWeight: 'bold',
-            color: t.headingColor,
+            color: vs.headingColor,
             textAlign: 'left',
           },
           {
@@ -2510,9 +3187,9 @@ export function buildWhiteCardDeck(
             width: 240,
             height: 230,
             text: b.body,
-            fontFamily: t.bodyFont,
+            fontFamily: vs.bodyFont,
             fontSize: 13,
-            color: t.bodyColor,
+            color: vs.bodyColor,
             textAlign: 'left',
           }
         );
@@ -2523,14 +3200,14 @@ export function buildWhiteCardDeck(
           id: uid('txt'),
           type: 'text',
           x: 52,
-          y: 432,
+          y: 444,
           width: 780,
-          height: 48,
+          height: 44,
           text: s.footerCallout,
-          fontFamily: t.bodyFont,
+          fontFamily: vs.bodyFont,
           fontSize: 13,
           fontStyle: 'italic',
-          color: t.mutedColor,
+          color: vs.mutedColor,
           textAlign: 'left',
         });
       }
@@ -2544,7 +3221,7 @@ export function buildWhiteCardDeck(
         y: 508,
         width: 880,
         height: 2,
-        fill: t.dividerColor,
+        fill: vs.dividerColor,
         stroke: 'transparent',
         strokeWidth: 0,
       },
@@ -2556,9 +3233,9 @@ export function buildWhiteCardDeck(
         width: 720,
         height: 20,
         text: footerLabel,
-        fontFamily: t.bodyFont,
+        fontFamily: vs.bodyFont,
         fontSize: 10,
-        color: t.mutedColor,
+        color: vs.mutedColor,
         textAlign: 'left',
       },
       {
@@ -2572,7 +3249,7 @@ export function buildWhiteCardDeck(
         fontFamily: 'JetBrains Mono, monospace',
         fontSize: 10,
         fontWeight: 'bold',
-        color: t.headingColor,
+        color: vs.headingColor,
         textAlign: 'right',
       }
     );
@@ -2580,7 +3257,8 @@ export function buildWhiteCardDeck(
     pages.push({
       id: uid('wc_s'),
       title: s.title,
-      background: index % 2 === 0 ? cardBg : t.altPageBg,
+      background: hasPhotoBg ? '#0F172A' : index % 2 === 0 ? cardBg : t.altPageBg,
+      backgroundImage: hasPhotoBg ? fullBgPhoto : undefined,
       elements,
     });
   });
@@ -2591,7 +3269,12 @@ export function buildWhiteCardDeck(
     .map((r) => toPlainText(r).trim())
     .filter(Boolean);
   const lastNum = totalContentSlides.length + 3;
+  const refsBgPhoto = wantsPhotoBg ? photoPool[(totalContentSlides.length + 2) % photoPool.length] : '';
+  const hasRefsPhotoBg = Boolean(refsBgPhoto);
+  const refVs = getSlideVisualStyle(t, hasRefsPhotoBg);
+
   const refElements: CanvasElement[] = [
+    ...(hasRefsPhotoBg ? [createPhotoBackdropScrim(false)] : []),
     {
       id: uid('rect'),
       type: 'rect',
@@ -2612,7 +3295,7 @@ export function buildWhiteCardDeck(
       y: 22,
       width: 146,
       height: 22,
-      text: 'MANBALAR',
+      text: loc.refsBadge,
       fontFamily: 'Plus Jakarta Sans, sans-serif',
       fontSize: 11,
       fontWeight: 'bold',
@@ -2626,23 +3309,38 @@ export function buildWhiteCardDeck(
       y: 62,
       width: 720,
       height: 44,
-      text: 'Foydalanilgan manbalar',
-      fontFamily: t.headingFont,
+      text: loc.refsTitle,
+      fontFamily: refVs.headingFont,
       fontSize: 28,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: refVs.headingColor,
       textAlign: 'left',
     },
   ];
 
   refs.forEach((refText, i) => {
-    const ry = 136 + i * 54;
+    const ry = 132 + i * 56;
+    if (hasRefsPhotoBg) {
+      refElements.push({
+        id: uid('rect'),
+        type: 'rect',
+        x: 50,
+        y: ry - 6,
+        width: 844,
+        height: 46,
+        fill: refVs.surfaceFill,
+        stroke: refVs.surfaceStroke,
+        strokeWidth: 1,
+        borderRadius: 10,
+        shadow: true,
+      });
+    }
     refElements.push(
       {
         id: uid('circle'),
         type: 'circle',
         x: 64,
-        y: ry,
+        y: ry + 3,
         width: 28,
         height: 28,
         fill: accents[i % accents.length],
@@ -2654,7 +3352,7 @@ export function buildWhiteCardDeck(
         id: uid('txt'),
         type: 'text',
         x: 64,
-        y: ry + 4,
+        y: ry + 7,
         width: 28,
         height: 22,
         text: String(i + 1),
@@ -2668,13 +3366,13 @@ export function buildWhiteCardDeck(
         id: uid('txt'),
         type: 'text',
         x: 108,
-        y: ry,
-        width: 780,
-        height: 44,
+        y: ry + 1,
+        width: 774,
+        height: 40,
         text: refText,
-        fontFamily: t.bodyFont,
+        fontFamily: refVs.bodyFont,
         fontSize: 13,
-        color: t.bodyColor,
+        color: refVs.bodyColor,
         textAlign: 'left',
       }
     );
@@ -2688,7 +3386,7 @@ export function buildWhiteCardDeck(
       y: 508,
       width: 880,
       height: 2,
-      fill: t.dividerColor,
+      fill: refVs.dividerColor,
       stroke: 'transparent',
       strokeWidth: 0,
     },
@@ -2700,9 +3398,9 @@ export function buildWhiteCardDeck(
       width: 720,
       height: 20,
       text: footerLabel,
-      fontFamily: t.bodyFont,
+      fontFamily: refVs.bodyFont,
       fontSize: 10,
-      color: t.mutedColor,
+      color: refVs.mutedColor,
       textAlign: 'left',
     },
     {
@@ -2716,15 +3414,16 @@ export function buildWhiteCardDeck(
       fontFamily: 'JetBrains Mono, monospace',
       fontSize: 10,
       fontWeight: 'bold',
-      color: t.headingColor,
+      color: refVs.headingColor,
       textAlign: 'right',
     }
   );
 
   pages.push({
     id: uid('wc_refs'),
-    title: 'Manbalar',
-    background: cardBg,
+    title: loc.refsTab,
+    background: hasRefsPhotoBg ? '#0F172A' : cardBg,
+    backgroundImage: hasRefsPhotoBg ? refsBgPhoto : undefined,
     elements: refElements,
   });
 
@@ -2735,7 +3434,7 @@ export function buildWhiteCardDeck(
 // BUILDER 3: STITCHED STANDARD NOTEBOOK PDF (Matches 2-Topshiriq_C_Dasturlash.pdf)
 // ============================================================================
 
-function createGreenNotebookCoverSvg(): string {
+function createGreenNotebookCoverSvg(loc: SlideLocaleStrings): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="794" height="1123" viewBox="0 0 794 1123">
   <rect width="794" height="1123" fill="#185C37"/>
   <!-- Left dark spine -->
@@ -2748,7 +3447,7 @@ function createGreenNotebookCoverSvg(): string {
   <rect x="64" y="34" width="698" height="1055" fill="none" stroke="#4D8A67" stroke-width="1.2"/>
   <rect x="70" y="40" width="686" height="1043" fill="none" stroke="#3B7453" stroke-width="0.8"/>
   <!-- Top standard header -->
-  <text x="415" y="72" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="bold" letter-spacing="2" fill="#E5EFE8">O&#39;ZDST &#8226; DAVLAT STANDARTI ASOSIDA</text>
+  <text x="415" y="72" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="bold" letter-spacing="2" fill="#E5EFE8">${escapeXml(loc.nbStandardTop)}</text>
   <!-- Book circle emblem -->
   <circle cx="415" cy="122" r="24" fill="none" stroke="#85B89B" stroke-width="1.5"/>
   <path d="M402 114 C408 111, 413 113, 415 117 C417 113, 422 111, 428 114 L428 131 C422 128, 417 130, 415 133 C413 130, 408 128, 402 131 Z" fill="none" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>
@@ -2757,32 +3456,32 @@ function createGreenNotebookCoverSvg(): string {
   <rect x="150" y="302" width="530" height="446" rx="2" fill="#0D3A21" fill-opacity="0.35"/>
   <rect x="146" y="298" width="530" height="446" rx="2" fill="#FAF9F4" stroke="#DCE5DE" stroke-width="1"/>
   <!-- Ruled field labels & lines inside white box -->
-  <text x="176" y="334" font-family="sans-serif" font-size="10.5" fill="#64748B">Fan / Yo&#39;nalish:</text>
+  <text x="176" y="334" font-family="sans-serif" font-size="10.5" fill="#64748B">${escapeXml(loc.nbSubjectLabel)}</text>
   <line x1="176" y1="368" x2="646" y2="368" stroke="#CBD5E1" stroke-width="1"/>
 
-  <text x="176" y="404" font-family="sans-serif" font-size="10.5" fill="#64748B">O&#39;quvchi / Egasi:</text>
+  <text x="176" y="404" font-family="sans-serif" font-size="10.5" fill="#64748B">${escapeXml(loc.nbStudentLabel)}</text>
   <line x1="176" y1="438" x2="646" y2="438" stroke="#CBD5E1" stroke-width="1"/>
 
-  <text x="176" y="474" font-family="sans-serif" font-size="10.5" fill="#64748B">Sinf / Guruh:</text>
+  <text x="176" y="474" font-family="sans-serif" font-size="10.5" fill="#64748B">${escapeXml(loc.nbGroupLabel)}</text>
   <line x1="176" y1="508" x2="410" y2="508" stroke="#CBD5E1" stroke-width="1"/>
 
-  <text x="436" y="474" font-family="sans-serif" font-size="10.5" fill="#64748B">Daftar &#8470;:</text>
+  <text x="436" y="474" font-family="sans-serif" font-size="10.5" fill="#64748B">${escapeXml(loc.nbNumLabel)}</text>
   <line x1="436" y1="508" x2="646" y2="508" stroke="#CBD5E1" stroke-width="1"/>
 
-  <text x="176" y="544" font-family="sans-serif" font-size="10.5" fill="#64748B">Muassasa:</text>
+  <text x="176" y="544" font-family="sans-serif" font-size="10.5" fill="#64748B">${escapeXml(loc.nbInstitutionLabel)}</text>
   <line x1="176" y1="578" x2="646" y2="578" stroke="#CBD5E1" stroke-width="1"/>
 
-  <text x="176" y="614" font-family="sans-serif" font-size="10.5" fill="#64748B">O&#39;qituvchi / Rahbar:</text>
+  <text x="176" y="614" font-family="sans-serif" font-size="10.5" fill="#64748B">${escapeXml(loc.nbTeacherLabel)}</text>
   <line x1="176" y1="648" x2="646" y2="648" stroke="#CBD5E1" stroke-width="1"/>
 
-  <text x="176" y="684" font-family="sans-serif" font-size="10.5" fill="#64748B">Shahar / Tuman:</text>
+  <text x="176" y="684" font-family="sans-serif" font-size="10.5" fill="#64748B">${escapeXml(loc.nbCityLabel)}</text>
   <line x1="176" y1="718" x2="410" y2="718" stroke="#CBD5E1" stroke-width="1"/>
 
-  <text x="436" y="684" font-family="sans-serif" font-size="10.5" fill="#64748B">O&#39;quv yili / Sana:</text>
+  <text x="436" y="684" font-family="sans-serif" font-size="10.5" fill="#64748B">${escapeXml(loc.nbYearLabel)}</text>
   <line x1="436" y1="718" x2="646" y2="718" stroke="#CBD5E1" stroke-width="1"/>
 
   <!-- Bottom standard label -->
-  <text x="415" y="1038" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="bold" letter-spacing="1.8" fill="#E5EFE8">24 VARAQ &#8226; TIKILGAN STANDART</text>
+  <text x="415" y="1038" text-anchor="middle" font-family="sans-serif" font-size="11.5" font-weight="bold" letter-spacing="1.8" fill="#E5EFE8">${escapeXml(loc.nbBottomLabel)}</text>
 </svg>`;
   return svgToDataUri(svg);
 }
@@ -2826,7 +3525,8 @@ export function buildStitchedNotebookPdf(
   data: GeneratedNotebookData,
   meta: TemplateMetadata
 ): CanvasPage[] {
-  const coverBg = createGreenNotebookCoverSvg();
+  const loc = SLIDE_LOCALES[meta.language || 'uz'];
+  const coverBg = createGreenNotebookCoverSvg(loc);
   const gridBg = createGridPaperSvg();
   const now = new Date();
   const todayStr = `${String(now.getDate()).padStart(2, '0')}.${String(now.getMonth() + 1).padStart(2, '0')}.${now.getFullYear()}`;
@@ -2835,7 +3535,7 @@ export function buildStitchedNotebookPdf(
   // PAGE 1: Stitched Green Cover
   pages.push({
     id: uid('nb_cover'),
-    title: 'Muqova',
+    title: loc.nbCoverTab,
     background: '#185C37',
     backgroundImage: coverBg,
     elements: [
@@ -2846,7 +3546,7 @@ export function buildStitchedNotebookPdf(
         y: 174,
         width: 642,
         height: 52,
-        text: (data.coverTitle || 'DAFTAR').toUpperCase(),
+        text: (data.coverTitle || loc.nbDefaultTitle).toUpperCase(),
         fontFamily: 'Plus Jakarta Sans, sans-serif',
         fontSize: 36,
         fontWeight: 'bold',
@@ -2860,7 +3560,7 @@ export function buildStitchedNotebookPdf(
         y: 230,
         width: 606,
         height: 36,
-        text: data.coverSubtitle || "Fan bo'yicha topshiriqlar daftari",
+        text: data.coverSubtitle || loc.nbDefaultSub,
         fontFamily: 'DM Sans, sans-serif',
         fontSize: 14,
         color: '#E5EFE8',
@@ -2874,7 +3574,7 @@ export function buildStitchedNotebookPdf(
         y: 338,
         width: 470,
         height: 30,
-        text: meta.subject || 'Matematika / Dasturlash',
+        text: meta.subject || loc.nbDefaultSubject,
         fontFamily: 'Georgia, serif',
         fontSize: 17,
         fontStyle: 'italic',
@@ -2888,7 +3588,7 @@ export function buildStitchedNotebookPdf(
         y: 408,
         width: 470,
         height: 30,
-        text: meta.authorName || 'Talaba Ismi',
+        text: meta.authorName || loc.nbDefaultAuthor,
         fontFamily: 'Georgia, serif',
         fontSize: 17,
         fontStyle: 'italic',
@@ -2902,7 +3602,7 @@ export function buildStitchedNotebookPdf(
         y: 478,
         width: 232,
         height: 30,
-        text: meta.groupName || '1-guruh',
+        text: meta.groupName || loc.nbDefaultGroup,
         fontFamily: 'Georgia, serif',
         fontSize: 17,
         fontStyle: 'italic',
@@ -2930,7 +3630,7 @@ export function buildStitchedNotebookPdf(
         y: 548,
         width: 470,
         height: 30,
-        text: meta.institution || "Oliy ta'lim muassasasi",
+        text: meta.institution || loc.institutionDefault,
         fontFamily: 'Georgia, serif',
         fontSize: 16,
         fontStyle: 'italic',
@@ -2944,7 +3644,7 @@ export function buildStitchedNotebookPdf(
         y: 618,
         width: 470,
         height: 30,
-        text: meta.teacher || "O'qituvchi ko'rsatmasi bo'yicha",
+        text: meta.teacher || loc.nbDefaultTeacher,
         fontFamily: 'Georgia, serif',
         fontSize: 16,
         fontStyle: 'italic',
@@ -2958,7 +3658,7 @@ export function buildStitchedNotebookPdf(
         y: 688,
         width: 232,
         height: 30,
-        text: meta.city || "O'zbekiston",
+        text: meta.city || loc.nbDefaultCity,
         fontFamily: 'Georgia, serif',
         fontSize: 16,
         fontStyle: 'italic',
@@ -3031,7 +3731,7 @@ export function buildStitchedNotebookPdf(
           y: 102,
           width: 630,
           height: 30,
-          text: `Talaba: ${meta.authorName || 'Talaba Ismi'}`,
+          text: `${loc.nbStudentLine}: ${meta.authorName || loc.nbDefaultAuthor}`,
           fontFamily: 'Georgia, serif',
           fontSize: 16,
           fontStyle: 'italic',
@@ -3045,7 +3745,7 @@ export function buildStitchedNotebookPdf(
           y: 140,
           width: 630,
           height: 30,
-          text: `Guruh: ${meta.groupName || '1-guruh'}`,
+          text: `${loc.nbGroupLine}: ${meta.groupName || loc.nbDefaultGroup}`,
           fontFamily: 'Georgia, serif',
           fontSize: 16,
           fontStyle: 'italic',
@@ -3059,7 +3759,7 @@ export function buildStitchedNotebookPdf(
           y: 178,
           width: 630,
           height: 30,
-          text: `Fan: ${meta.subject || 'Asosiy fan'}`,
+          text: `${loc.nbSubjectLine}: ${meta.subject || loc.nbDefaultSubject}`,
           fontFamily: 'Georgia, serif',
           fontSize: 16,
           fontStyle: 'italic',
@@ -3073,7 +3773,7 @@ export function buildStitchedNotebookPdf(
           y: 216,
           width: 630,
           height: 32,
-          text: data.coverSubtitle || 'Amaliy mashgʻulot topshiriqlari.',
+          text: data.coverSubtitle || loc.nbDefaultIntroNote,
           fontFamily: 'Georgia, serif',
           fontSize: 15,
           fontStyle: 'italic',
@@ -3167,7 +3867,7 @@ export function buildStitchedNotebookPdf(
           y: cursorY + 4,
           width: cardW - 72,
           height: 22,
-          text: task.title || `${globalTaskIdx + 1}-masala`,
+          text: task.title || loc.nbTaskFallback(globalTaskIdx + 1),
           fontFamily: 'Plus Jakarta Sans, sans-serif',
           fontSize: 12,
           fontWeight: 'bold',
@@ -3211,7 +3911,7 @@ export function buildStitchedNotebookPdf(
 
     pages.push({
       id: uid('nb_page'),
-      title: `${pIdx + 1}-varaq`,
+      title: loc.nbPageTab(pIdx + 1),
       background: '#FAF8F3',
       backgroundImage: gridBg,
       elements: elems,
@@ -3248,11 +3948,12 @@ function createHeaderEmblemSvg(theme: string): string {
 function createInfographicBlockDiagramSvg(
   blockIdx: number,
   color: string,
-  calloutLabels: string[]
+  calloutLabels: string[],
+  loc: SlideLocaleStrings
 ): string {
-  const c1 = escapeXml(truncateText(calloutLabels[0] || "Asosiy qism", 20));
-  const c2 = escapeXml(truncateText(calloutLabels[1] || "Tahlil nuqtasi", 20));
-  const c3 = escapeXml(truncateText(calloutLabels[2] || "Natija", 20));
+  const c1 = escapeXml(truncateText(calloutLabels[0] || loc.infoDiagramC1, 20));
+  const c2 = escapeXml(truncateText(calloutLabels[1] || loc.infoDiagramC2, 20));
+  const c3 = escapeXml(truncateText(calloutLabels[2] || loc.infoDiagramC3, 20));
 
   if (blockIdx === 0) {
     // Blue Block 1 diagram (structured node + 3 rounded callout pills)
@@ -3340,7 +4041,11 @@ function createInfographicBlockDiagramSvg(
 
 const INFO_CARD_COLORS = ['#1D72E8', '#6D28D9', '#15803D', '#EA580C', '#DB2777'];
 
-export function buildFiveBlockInfographic(data: GeneratedInfographicData): CanvasPage[] {
+export function buildFiveBlockInfographic(
+  data: GeneratedInfographicData,
+  meta?: TemplateMetadata
+): CanvasPage[] {
+  const loc = SLIDE_LOCALES[meta?.language || 'uz'];
   const elements: CanvasElement[] = [
     // Top Navy Gradient Header Banner
     {
@@ -3381,7 +4086,7 @@ export function buildFiveBlockInfographic(data: GeneratedInfographicData): Canva
       y: 12,
       width: 760,
       height: 28,
-      text: (data.mainTitle || 'INFOGRAFIKA MAVZUSI').toUpperCase(),
+      text: (data.mainTitle || loc.infoDefaultTitle).toUpperCase(),
       fontFamily: 'Plus Jakarta Sans, sans-serif',
       fontSize: 19,
       fontWeight: 'bold',
@@ -3396,7 +4101,7 @@ export function buildFiveBlockInfographic(data: GeneratedInfographicData): Canva
       y: 39,
       width: 760,
       height: 26,
-      text: (data.subTitle || 'ASOSIY JARAYONLAR VA MUHIM XULOSALAR').toUpperCase(),
+      text: (data.subTitle || loc.infoDefaultSub).toUpperCase(),
       fontFamily: 'Plus Jakarta Sans, sans-serif',
       fontSize: 16,
       fontWeight: 'bold',
@@ -3488,7 +4193,7 @@ export function buildFiveBlockInfographic(data: GeneratedInfographicData): Canva
         y: y + 7,
         width: w - 52,
         height: 26,
-        text: b.title || `${idx + 1}-bo'lim`,
+        text: b.title || loc.sectionTag(idx),
         fontFamily: 'Plus Jakarta Sans, sans-serif',
         fontSize: 14,
         fontWeight: 'bold',
@@ -3521,7 +4226,7 @@ export function buildFiveBlockInfographic(data: GeneratedInfographicData): Canva
         y: y + headerH + 8,
         width: diagramW,
         height: h - headerH - 16,
-        src: createInfographicBlockDiagramSvg(idx, color, b.calloutLabels || []),
+        src: createInfographicBlockDiagramSvg(idx, color, b.calloutLabels || [], loc),
         borderRadius: 8,
       }
     );
@@ -3530,7 +4235,7 @@ export function buildFiveBlockInfographic(data: GeneratedInfographicData): Canva
   return [
     {
       id: uid('infographic_1'),
-      title: data.mainTitle || 'Infografika',
+      title: data.mainTitle || loc.infoDefaultTab,
       background: '#FFFFFF',
       elements,
     },

@@ -1,4 +1,4 @@
-import { AcademicWordStyle, WordDocumentData } from '../types/editor';
+import { AcademicWordStyle, AiLanguage, WordDocumentData } from '../types/editor';
 import { TemplateMetadata } from './templateBuilders';
 
 export interface AcademicDocChapterSection {
@@ -41,6 +41,205 @@ export interface GeneratedAcademicDocData {
   references?: string[];
 }
 
+interface WordLocaleStrings {
+  ministryDefault: string;
+  institutionDefault: string;
+  cityDefault: string;
+  docDefaultTitle: string;
+  courseWork: string;
+  independentWork: string;
+  essay: string;
+  thesis: string;
+  article: string;
+  faculty: string;
+  department: string;
+  subject: string;
+  topic: string;
+  author: string;
+  essayAuthor: string;
+  course: string;
+  group: string;
+  advisor: string;
+  reviewer: string;
+  abstract: string;
+  keywords: string;
+  toc: string;
+  intro: string;
+  conclusion: string;
+  references: string;
+  chapterCode: (idx: number) => string;
+  relevance: string;
+  priorResearch: string;
+  goal: string;
+  tasksIntro: string;
+  object: string;
+  subjectMatter: string;
+  methods: string;
+  figLabel: (num: number, caption: string) => string;
+  figFallback: string;
+  figSectionSuffix: string;
+  figPracticalSuffix: string;
+}
+
+const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
+  uz: {
+    ministryDefault: "O'ZBEKISTON RESPUBLIKASI OLIY TA'LIM, FAN VA INNOVATSIYALAR VAZIRLIGI",
+    institutionDefault: "Oliy ta'lim muassasasi",
+    cityDefault: 'Toshkent',
+    docDefaultTitle: 'Ilmiy ish',
+    courseWork: 'KURS ISHI',
+    independentWork: 'MUSTAQIL ISH',
+    essay: 'TAHLILIY ESSE',
+    thesis: 'ILMIY TEZIS',
+    article: 'ILMIY MAQOLA',
+    faculty: 'Fakultet',
+    department: 'Kafedra',
+    subject: 'Fan',
+    topic: 'Mavzu',
+    author: 'Bajaruvchi',
+    essayAuthor: 'Muallif',
+    course: 'Kurs',
+    group: 'Guruh',
+    advisor: 'Ilmiy rahbar',
+    reviewer: 'Tekshiruvchi',
+    abstract: 'Annotatsiya.',
+    keywords: "Kalit so'zlar",
+    toc: 'MUNDARIJA',
+    intro: 'KIRISH',
+    conclusion: 'XULOSA',
+    references: "FOYDALANILGAN ADABIYOTLAR RO'YXATI",
+    chapterCode: (idx) => `${idx + 1}-BOB.`,
+    relevance: 'Mavzuning dolzarbligi.',
+    priorResearch: "Muammoning o'rganilganlik darajasi.",
+    goal: 'Tadqiqot maqsadi.',
+    tasksIntro: "Qo'yilgan maqsadga erishish uchun quyidagi asosiy vazifalar belgilandi:",
+    object: 'Tadqiqot obyekti.',
+    subjectMatter: 'Tadqiqot predmeti.',
+    methods: 'Tadqiqot metodlari.',
+    figLabel: (num, caption) => `${num}-rasm. ${caption}`,
+    figFallback: 'Mavzuga oid illyustrativ tasvir',
+    figSectionSuffix: 'vizual illyustratsiya',
+    figPracticalSuffix: 'amaliy tasvir',
+  },
+  ru: {
+    ministryDefault: 'МИНИСТЕРСТВО ВЫСШЕГО ОБРАЗОВАНИЯ И НАУКИ',
+    institutionDefault: 'Высшее учебное заведение',
+    cityDefault: 'Ташкент',
+    docDefaultTitle: 'Научная работа',
+    courseWork: 'КУРСОВАЯ РАБОТА',
+    independentWork: 'САМОСТОЯТЕЛЬНАЯ РАБОТА',
+    essay: 'АНАЛИТИЧЕСКОЕ ЭССЕ',
+    thesis: 'НАУЧНЫЕ ТЕЗИСЫ',
+    article: 'НАУЧНАЯ СТАТЬЯ',
+    faculty: 'Факультет',
+    department: 'Кафедра',
+    subject: 'Дисциплина',
+    topic: 'Тема',
+    author: 'Выполнил(а)',
+    essayAuthor: 'Автор',
+    course: 'Курс',
+    group: 'Группа',
+    advisor: 'Научный руководитель',
+    reviewer: 'Проверил(а)',
+    abstract: 'Аннотация.',
+    keywords: 'Ключевые слова',
+    toc: 'СОДЕРЖАНИЕ',
+    intro: 'ВВЕДЕНИЕ',
+    conclusion: 'ЗАКЛЮЧЕНИЕ',
+    references: 'СПИСОК ИСПОЛЬЗОВАННОЙ ЛИТЕРАТУРЫ',
+    chapterCode: (idx) => `ГЛАВА ${idx + 1}.`,
+    relevance: 'Актуальность темы.',
+    priorResearch: 'Степень изученности проблемы.',
+    goal: 'Цель исследования.',
+    tasksIntro: 'Для достижения поставленной цели были определены следующие основные задачи:',
+    object: 'Объект исследования.',
+    subjectMatter: 'Предмет исследования.',
+    methods: 'Методы исследования.',
+    figLabel: (num, caption) => `Рис. ${num}. ${caption}`,
+    figFallback: 'Иллюстрация по теме исследования',
+    figSectionSuffix: 'визуальная иллюстрация',
+    figPracticalSuffix: 'практическая иллюстрация',
+  },
+  en: {
+    ministryDefault: 'HIGHER EDUCATION AND RESEARCH INSTITUTION',
+    institutionDefault: 'University / Higher Education Institution',
+    cityDefault: 'Tashkent',
+    docDefaultTitle: 'Academic Paper',
+    courseWork: 'COURSEWORK PAPER',
+    independentWork: 'INDEPENDENT RESEARCH PAPER',
+    essay: 'ANALYTICAL ESSAY',
+    thesis: 'CONFERENCE ABSTRACT',
+    article: 'RESEARCH ARTICLE',
+    faculty: 'Faculty',
+    department: 'Department',
+    subject: 'Course',
+    topic: 'Topic',
+    author: 'Prepared by',
+    essayAuthor: 'Author',
+    course: 'Year',
+    group: 'Group',
+    advisor: 'Academic Advisor',
+    reviewer: 'Instructor',
+    abstract: 'Abstract.',
+    keywords: 'Keywords',
+    toc: 'TABLE OF CONTENTS',
+    intro: 'INTRODUCTION',
+    conclusion: 'CONCLUSION',
+    references: 'REFERENCES',
+    chapterCode: (idx) => `CHAPTER ${idx + 1}.`,
+    relevance: 'Relevance of the topic.',
+    priorResearch: 'Literature review.',
+    goal: 'Research objective.',
+    tasksIntro: 'To achieve the stated objective, the following key tasks were defined:',
+    object: 'Object of research.',
+    subjectMatter: 'Subject of research.',
+    methods: 'Research methodology.',
+    figLabel: (num, caption) => `Figure ${num}. ${caption}`,
+    figFallback: 'Topic illustration',
+    figSectionSuffix: 'visual illustration',
+    figPracticalSuffix: 'illustrative figure',
+  },
+  tr: {
+    ministryDefault: 'YÜKSEKÖĞRETİM VE AKADEMİK ARAŞTIRMALAR KURUMU',
+    institutionDefault: 'Yükseköğretim Kurumu',
+    cityDefault: 'İstanbul',
+    docDefaultTitle: 'Akademik Çalışma',
+    courseWork: 'DÖNEM ÖDEVİ',
+    independentWork: 'BAĞIMSIZ ARAŞTIRMA ÖDEVİ',
+    essay: 'ANALİTİK DENEME',
+    thesis: 'BİLDİRİ ÖZETİ',
+    article: 'BİLİMSEL MAKALE',
+    faculty: 'Fakülte',
+    department: 'Bölüm',
+    subject: 'Ders',
+    topic: 'Konu',
+    author: 'Hazırlayan',
+    essayAuthor: 'Yazar',
+    course: 'Sınıf',
+    group: 'Grup',
+    advisor: 'Danışman',
+    reviewer: 'Öğretim Üyesi',
+    abstract: 'Özet.',
+    keywords: 'Anahtar kelimeler',
+    toc: 'İÇİNDEKİLER',
+    intro: 'GİRİŞ',
+    conclusion: 'SONUÇ',
+    references: 'KAYNAKÇA',
+    chapterCode: (idx) => `BÖLÜM ${idx + 1}.`,
+    relevance: 'Konunun önemi.',
+    priorResearch: 'Literatür özeti.',
+    goal: 'Araştırmanın amacı.',
+    tasksIntro: 'Belirlenen amaca ulaşmak için aşağıdaki temel görevler tanımlanmıştır:',
+    object: 'Araştırmanın nesnesi.',
+    subjectMatter: 'Araştırmanın konusu.',
+    methods: 'Araştırma yöntemleri.',
+    figLabel: (num, caption) => `Şekil ${num}. ${caption}`,
+    figFallback: 'Konuya ait görsel',
+    figSectionSuffix: 'görsel anlatım',
+    figPracticalSuffix: 'örnek görsel',
+  },
+};
+
 function escapeHtml(raw: string): string {
   return String(raw || '')
     .replace(/&/g, '&amp;')
@@ -55,12 +254,17 @@ function renderIndentedParagraph(text: string, justify = true): string {
   return `<p style="text-align:${justify ? 'justify' : 'left'};text-indent:1.25cm;line-height:1.5;margin:0 0 8pt 0;">${escapeHtml(clean)}</p>`;
 }
 
-function renderTopicFigure(src: string, figNumber: number, captionText: string): string {
-  const safeCaption = escapeHtml(captionText.trim() || "Mavzuga oid illyustrativ tasvir");
+function renderTopicFigure(
+  src: string,
+  figNumber: number,
+  captionText: string,
+  loc: WordLocaleStrings
+): string {
+  const safeCaption = escapeHtml(captionText.trim() || loc.figFallback);
   return [
     `<figure class="doc-figure" style="margin:14pt 0 14pt 0;text-align:center;">`,
     `<p style="text-align:center;margin:0 0 6pt 0;"><img src="${src}" alt="${safeCaption}" style="max-width:86%;max-height:280px;width:auto;height:auto;display:inline-block;border-radius:4px;" /></p>`,
-    `<p class="doc-figure-caption" style="text-align:center;font-style:italic;font-size:11pt;color:#475569;margin:0;">${figNumber}-rasm. ${safeCaption}</p>`,
+    `<p class="doc-figure-caption" style="text-align:center;font-style:italic;font-size:11pt;color:#475569;margin:0;">${escapeHtml(loc.figLabel(figNumber, safeCaption))}</p>`,
     `</figure>`,
   ].join('');
 }
@@ -71,15 +275,15 @@ export function buildAcademicWordDocument(
   serviceId: 'independent_work_word' | 'course_work_word' | 'essay_article_word',
   style: AcademicWordStyle = 'classic_otm'
 ): { wordDoc: WordDocumentData; docTitle: string } {
-  const docTitle = (data.title || 'Ilmiy ish').trim();
+  const lang: AiLanguage = meta.language || 'uz';
+  const loc = WORD_LOCALES[lang] || WORD_LOCALES.uz;
+
+  const docTitle = (data.title || loc.docDefaultTitle).trim();
   const isCourseWork = serviceId === 'course_work_word';
   const isEssayOrArticle = serviceId === 'essay_article_word';
 
-  const ministry = (
-    data.ministryHeader ||
-    "O'ZBEKISTON RESPUBLIKASI OLIY TA'LIM, FAN VA INNOVATSIYALAR VAZIRLIGI"
-  ).toUpperCase();
-  const institution = (meta.institution || "Oliy ta'lim muassasasi").trim();
+  const ministry = (data.ministryHeader || loc.ministryDefault).toUpperCase();
+  const institution = (meta.institution || loc.institutionDefault).trim();
   const faculty = (meta.faculty || '').trim();
   const department = (meta.department || '').trim();
   const subject = (meta.subject || '').trim();
@@ -87,7 +291,7 @@ export function buildAcademicWordDocument(
   const groupName = (meta.groupName || '').trim();
   const authorName = (meta.authorName || '____________________').trim();
   const teacher = (meta.teacher || '____________________').trim();
-  const city = (meta.city || 'Toshkent').trim();
+  const city = (meta.city || loc.cityDefault).trim();
   const academicYear = (meta.academicYear || '2025–2026').trim();
 
   const topicImages = Array.isArray(data.topicImages)
@@ -95,20 +299,20 @@ export function buildAcademicWordDocument(
     : [];
 
   const workTypeTitle = isCourseWork
-    ? 'KURS ISHI'
+    ? loc.courseWork
     : isEssayOrArticle
       ? style === 'analytical_essay'
-        ? 'TAHLILIY ESSE'
+        ? loc.essay
         : style === 'conference_thesis'
-          ? 'ILMIY TEZIS'
-          : 'ILMIY MAQOLA'
-      : 'MUSTAQIL ISH';
+          ? loc.thesis
+          : loc.article
+      : loc.independentWork;
 
   const parts: string[] = [];
 
   if (isEssayOrArticle) {
-    // Editorial / Journal Header for Essay / Article / Thesis
-    const accentHex = style === 'imrad_journal' ? '#1E3A8A' : style === 'conference_thesis' ? '#0F766E' : '#111827';
+    const accentHex =
+      style === 'imrad_journal' ? '#1E3A8A' : style === 'conference_thesis' ? '#0F766E' : '#111827';
     if (institution || faculty || department) {
       parts.push(
         `<p style="text-align:center;font-size:11pt;color:#475569;margin:0 0 6pt 0;line-height:1.35;">${escapeHtml(
@@ -129,10 +333,10 @@ export function buildAcademicWordDocument(
     }
 
     const authorLines: string[] = [];
-    if (authorName) authorLines.push(`<strong>Muallif:</strong> ${escapeHtml(authorName)}`);
-    if (course) authorLines.push(`<strong>Kurs:</strong> ${escapeHtml(course)}`);
-    if (groupName) authorLines.push(`<strong>Guruh:</strong> ${escapeHtml(groupName)}`);
-    if (teacher) authorLines.push(`<strong>Ilmiy rahbar:</strong> ${escapeHtml(teacher)}`);
+    if (authorName) authorLines.push(`<strong>${escapeHtml(loc.essayAuthor)}:</strong> ${escapeHtml(authorName)}`);
+    if (course) authorLines.push(`<strong>${escapeHtml(loc.course)}:</strong> ${escapeHtml(course)}`);
+    if (groupName) authorLines.push(`<strong>${escapeHtml(loc.group)}:</strong> ${escapeHtml(groupName)}`);
+    if (teacher) authorLines.push(`<strong>${escapeHtml(loc.advisor)}:</strong> ${escapeHtml(teacher)}`);
     if (authorLines.length > 0) {
       parts.push(
         `<p style="text-align:center;font-size:12pt;color:#1E293B;margin:0 0 14pt 0;line-height:1.45;">${authorLines.join(' &nbsp;|&nbsp; ')}</p>`
@@ -141,17 +345,16 @@ export function buildAcademicWordDocument(
 
     if (data.abstract) {
       parts.push(
-        `<p style="text-align:justify;line-height:1.45;margin:0 0 8pt 0;"><strong>Annotatsiya.</strong> ${escapeHtml(data.abstract)}</p>`
+        `<p style="text-align:justify;line-height:1.45;margin:0 0 8pt 0;"><strong>${escapeHtml(loc.abstract)}</strong> ${escapeHtml(data.abstract)}</p>`
       );
     }
     if (Array.isArray(data.keywords) && data.keywords.length > 0) {
       parts.push(
-        `<p style="text-align:left;line-height:1.45;margin:0 0 14pt 0;"><strong>Kalit so'zlar:</strong> <em>${escapeHtml(data.keywords.join(', '))}</em></p>`
+        `<p style="text-align:left;line-height:1.45;margin:0 0 14pt 0;"><strong>${escapeHtml(loc.keywords)}:</strong> <em>${escapeHtml(data.keywords.join(', '))}</em></p>`
       );
     }
     parts.push('<hr />');
   } else {
-    // Formal Uzbekistan OTM Standard A4 Full-Width Titul Varag'i (Mustaqil ish / Kurs ishi)
     const isFramed = style === 'framed_academic';
     const isModern = style === 'modern_university';
     const accentHex = isModern ? '#1E3A8A' : '#0F172A';
@@ -165,17 +368,17 @@ export function buildAcademicWordDocument(
     );
     if (faculty) {
       titulTop.push(
-        `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 4pt 0;"><strong>Fakultet:</strong> ${escapeHtml(faculty)}</p>`
+        `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 4pt 0;"><strong>${escapeHtml(loc.faculty)}:</strong> ${escapeHtml(faculty)}</p>`
       );
     }
     if (department) {
       titulTop.push(
-        `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 4pt 0;"><strong>Kafedra:</strong> ${escapeHtml(department)}</p>`
+        `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 4pt 0;"><strong>${escapeHtml(loc.department)}:</strong> ${escapeHtml(department)}</p>`
       );
     }
     if (subject) {
       titulTop.push(
-        `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 8pt 0;"><strong>Fan:</strong> ${escapeHtml(subject)}</p>`
+        `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 8pt 0;"><strong>${escapeHtml(loc.subject)}:</strong> ${escapeHtml(subject)}</p>`
       );
     }
 
@@ -184,7 +387,7 @@ export function buildAcademicWordDocument(
       `<h1 style="text-align:center;font-weight:bold;font-size:26pt;color:${accentHex};letter-spacing:2px;margin:0 0 16pt 0;">${escapeHtml(workTypeTitle)}</h1>`
     );
     titulCenter.push(
-      `<p style="text-align:center;font-weight:bold;font-size:15pt;line-height:1.45;margin:0 0 8pt 0;">Mavzu: ${escapeHtml(docTitle)}</p>`
+      `<p style="text-align:center;font-weight:bold;font-size:15pt;line-height:1.45;margin:0 0 8pt 0;">${escapeHtml(loc.topic)}: ${escapeHtml(docTitle)}</p>`
     );
     if (data.subtitle) {
       titulCenter.push(
@@ -195,15 +398,15 @@ export function buildAcademicWordDocument(
     }
 
     const rightBlockLines: string[] = [];
-    rightBlockLines.push(`<strong>Bajaruvchi:</strong> ${escapeHtml(authorName)}`);
+    rightBlockLines.push(`<strong>${escapeHtml(loc.author)}:</strong> ${escapeHtml(authorName)}`);
     if (course) {
-      rightBlockLines.push(`<strong>Kurs:</strong> ${escapeHtml(course)}`);
+      rightBlockLines.push(`<strong>${escapeHtml(loc.course)}:</strong> ${escapeHtml(course)}`);
     }
     if (groupName) {
-      rightBlockLines.push(`<strong>Guruh:</strong> ${escapeHtml(groupName)}`);
+      rightBlockLines.push(`<strong>${escapeHtml(loc.group)}:</strong> ${escapeHtml(groupName)}`);
     }
     rightBlockLines.push(
-      `<strong>${isCourseWork ? 'Ilmiy rahbar' : 'Tekshiruvchi'}:</strong> ${escapeHtml(teacher)}`
+      `<strong>${escapeHtml(isCourseWork ? loc.advisor : loc.reviewer)}:</strong> ${escapeHtml(teacher)}`
     );
 
     const signoffHtml =
@@ -230,17 +433,15 @@ export function buildAcademicWordDocument(
       `</div>`
     );
 
-    // Clean Page Break after Titul page
     parts.push('<hr class="doc-page-break" />');
 
-    // REJA / MUNDARIJA (dedicated page — synced strictly to actual chapters!)
     const tocLines: string[] = [];
     const actualChapters = Array.isArray(data.chapters) ? data.chapters : [];
-    tocLines.push('<h2 style="text-align:center;margin:0 0 18pt 0;">MUNDARIJA</h2>');
-    tocLines.push('<p style="text-align:left;line-height:1.7;margin:0 0 6pt 0;"><strong>KIRISH</strong></p>');
+    tocLines.push(`<h2 style="text-align:center;margin:0 0 18pt 0;">${escapeHtml(loc.toc)}</h2>`);
+    tocLines.push(`<p style="text-align:left;line-height:1.7;margin:0 0 6pt 0;"><strong>${escapeHtml(loc.intro)}</strong></p>`);
     if (actualChapters.length > 0) {
       actualChapters.forEach((ch, idx) => {
-        const chCode = ch.code || `${idx + 1}-BOB.`;
+        const chCode = ch.code || loc.chapterCode(idx);
         tocLines.push(
           `<p style="text-align:left;line-height:1.7;margin:8pt 0 4pt 0;"><strong>${escapeHtml(chCode)} ${escapeHtml(ch.title)}</strong></p>`
         );
@@ -254,38 +455,37 @@ export function buildAcademicWordDocument(
     } else if (Array.isArray(data.planOutline) && data.planOutline.length > 0) {
       data.planOutline.forEach((item) => {
         const codeStr = (item.code || '').trim();
-        const isChapterRow = /bob|qism/i.test(codeStr) || /^[IVX]+\.?$/i.test(codeStr);
+        const isChapterRow =
+          /bob|qism|глав|раздел|chapter|part|bölüm|kısım/i.test(codeStr) || /^[IVX]+\.?$/i.test(codeStr);
         const prefix = codeStr ? `${escapeHtml(codeStr)} ` : '';
         tocLines.push(
           `<p style="text-align:left;line-height:1.65;margin:${isChapterRow ? '8pt 0 4pt 0' : '0 0 4pt 20pt'};">${isChapterRow ? `<strong>${prefix}${escapeHtml(item.title)}</strong>` : `${prefix}${escapeHtml(item.title)}`}</p>`
         );
       });
     }
-    tocLines.push('<p style="text-align:left;line-height:1.7;margin:8pt 0 6pt 0;"><strong>XULOSA</strong></p>');
+    tocLines.push(`<p style="text-align:left;line-height:1.7;margin:8pt 0 6pt 0;"><strong>${escapeHtml(loc.conclusion)}</strong></p>`);
     tocLines.push(
-      '<p style="text-align:left;line-height:1.7;margin:0 0 8pt 0;"><strong>FOYDALANILGAN ADABIYOTLAR RO\'YXATI</strong></p>'
+      `<p style="text-align:left;line-height:1.7;margin:0 0 8pt 0;"><strong>${escapeHtml(loc.references)}</strong></p>`
     );
 
     parts.push(`<div class="doc-toc-page" style="width:100%;min-height:920px;box-sizing:border-box;">${tocLines.join('')}</div>`);
     parts.push('<hr class="doc-page-break" />');
   }
 
-  // KIRISH
+  // INTRODUCTION
   const intro = data.introduction || {};
-  parts.push('<h2 style="text-align:center;margin:0 0 12pt 0;">KIRISH</h2>');
+  parts.push(`<h2 style="text-align:center;margin:0 0 12pt 0;">${escapeHtml(loc.intro)}</h2>`);
   if (intro.relevance) {
-    parts.push(renderIndentedParagraph(`Mavzuning dolzarbligi. ${intro.relevance}`));
+    parts.push(renderIndentedParagraph(`${loc.relevance} ${intro.relevance}`));
   }
   if (intro.priorResearch) {
-    parts.push(renderIndentedParagraph(`Muammoning o'rganilganlik darajasi. ${intro.priorResearch}`));
+    parts.push(renderIndentedParagraph(`${loc.priorResearch} ${intro.priorResearch}`));
   }
   if (intro.goal) {
-    parts.push(renderIndentedParagraph(`Tadqiqot maqsadi. ${intro.goal}`));
+    parts.push(renderIndentedParagraph(`${loc.goal} ${intro.goal}`));
   }
   if (Array.isArray(intro.tasks) && intro.tasks.length > 0) {
-    parts.push(
-      renderIndentedParagraph("Qo'yilgan maqsadga erishish uchun quyidagi asosiy vazifalar belgilandi:")
-    );
+    parts.push(renderIndentedParagraph(loc.tasksIntro));
     parts.push('<ul>');
     intro.tasks.forEach((task) => {
       if (task && task.trim()) {
@@ -296,13 +496,13 @@ export function buildAcademicWordDocument(
   }
   if (intro.object || intro.subjectMatter || intro.methods) {
     if (intro.object) {
-      parts.push(renderIndentedParagraph(`Tadqiqot obyekti. ${intro.object}`));
+      parts.push(renderIndentedParagraph(`${loc.object} ${intro.object}`));
     }
     if (intro.subjectMatter) {
-      parts.push(renderIndentedParagraph(`Tadqiqot predmeti. ${intro.subjectMatter}`));
+      parts.push(renderIndentedParagraph(`${loc.subjectMatter} ${intro.subjectMatter}`));
     }
     if (intro.methods) {
-      parts.push(renderIndentedParagraph(`Tadqiqot metodlari. ${intro.methods}`));
+      parts.push(renderIndentedParagraph(`${loc.methods} ${intro.methods}`));
     }
   }
 
@@ -311,7 +511,7 @@ export function buildAcademicWordDocument(
   let figureIndex = 0;
 
   chapters.forEach((chapter, cIdx) => {
-    const chapterHeading = `${chapter.code ? `${chapter.code}. ` : `${cIdx + 1}-BOB. `}${chapter.title}`;
+    const chapterHeading = `${chapter.code ? `${chapter.code}. ` : `${loc.chapterCode(cIdx)} `}${chapter.title}`;
     parts.push(
       `<h2 style="text-align:center;margin:18pt 0 10pt 0;">${escapeHtml(chapterHeading.toUpperCase())}</h2>`
     );
@@ -324,23 +524,28 @@ export function buildAcademicWordDocument(
           parts.push(renderIndentedParagraph(p));
         }
       });
-      // Place topic image neatly after the first section of each chapter (up to available photos)
       if (sIdx === 0 && figureIndex < topicImages.length) {
         const imgSrc = topicImages[figureIndex];
         figureIndex += 1;
-        parts.push(renderTopicFigure(imgSrc, figureIndex, `${sec.title || chapter.title} — vizual illyustratsiya`));
+        parts.push(
+          renderTopicFigure(
+            imgSrc,
+            figureIndex,
+            `${sec.title || chapter.title} — ${loc.figSectionSuffix}`,
+            loc
+          )
+        );
       }
     });
   });
 
-  // If any extra fetched image remains and wasn't placed in chapters, place before Comparison Table / Conclusion
   if (figureIndex < topicImages.length) {
     const imgSrc = topicImages[figureIndex];
     figureIndex += 1;
-    parts.push(renderTopicFigure(imgSrc, figureIndex, `${docTitle} — amaliy tasvir`));
+    parts.push(renderTopicFigure(imgSrc, figureIndex, `${docTitle} — ${loc.figPracticalSuffix}`, loc));
   }
 
-  // ANALYTICAL COMPARISON TABLE (if supplied)
+  // ANALYTICAL COMPARISON TABLE
   const tbl = data.comparisonTable;
   if (tbl && Array.isArray(tbl.headers) && tbl.headers.length > 0 && Array.isArray(tbl.rows) && tbl.rows.length > 0) {
     if (tbl.caption) {
@@ -368,7 +573,7 @@ export function buildAcademicWordDocument(
   // CONCLUSION
   const conclusion = Array.isArray(data.conclusion) ? data.conclusion : [];
   if (conclusion.length > 0) {
-    parts.push('<h2 style="text-align:center;margin:18pt 0 10pt 0;">XULOSA</h2>');
+    parts.push(`<h2 style="text-align:center;margin:18pt 0 10pt 0;">${escapeHtml(loc.conclusion)}</h2>`);
     conclusion.forEach((p) => {
       if (p && p.trim()) {
         parts.push(renderIndentedParagraph(p));
@@ -383,7 +588,7 @@ export function buildAcademicWordDocument(
       parts.push('<hr class="doc-page-break" />');
     }
     parts.push(
-      '<h2 style="text-align:center;margin:16pt 0 10pt 0;">FOYDALANILGAN ADABIYOTLAR RO\'YXATI</h2>'
+      `<h2 style="text-align:center;margin:16pt 0 10pt 0;">${escapeHtml(loc.references)}</h2>`
     );
     parts.push('<ol>');
     refs.forEach((ref) => {

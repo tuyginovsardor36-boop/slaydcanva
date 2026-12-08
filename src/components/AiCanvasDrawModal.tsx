@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, Image as ImageIcon, Loader2, Paintbrush, Sparkles, X } from 'lucide-react';
 import { AI_TONE_OPTIONS, SLIDE_THEMES } from '../data/slideThemes';
-import { AiTone, CanvasPage, SlideDesignTheme } from '../types/editor';
+import { AiLanguage, AiTone, CanvasPage, SlideDesignTheme } from '../types/editor';
 import { getTelegramAuthHeaders } from '../utils/telegramClient';
 
 interface AiCanvasDrawModalProps {
@@ -23,7 +23,9 @@ export const AiCanvasDrawModal: React.FC<AiCanvasDrawModalProps> = ({
   const [styleHint, setStyleHint] = useState('');
   const [selectedTheme, setSelectedTheme] = useState<SlideDesignTheme>(initialTheme);
   const [aiTone, setAiTone] = useState<AiTone>('academic');
+  const [language, setLanguage] = useState<AiLanguage>('uz');
   const [includeTopicImages, setIncludeTopicImages] = useState(true);
+  const [photoBackgroundMode, setPhotoBackgroundMode] = useState(true);
   const [applyMode, setApplyMode] = useState<'replace' | 'add'>('add');
   const [isDrawing, setIsDrawing] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -272,7 +274,9 @@ export const AiCanvasDrawModal: React.FC<AiCanvasDrawModalProps> = ({
           styleHint: styleHint.trim() || undefined,
           designTheme: selectedTheme,
           aiTone,
-          includeTopicImages,
+          language,
+          includeTopicImages: includeTopicImages || photoBackgroundMode,
+          photoBackgroundMode,
         }),
       });
       const payload = await res.json().catch(() => ({}));
@@ -444,16 +448,49 @@ export const AiCanvasDrawModal: React.FC<AiCanvasDrawModalProps> = ({
               </div>
 
               <div className="flex flex-col justify-end gap-2">
+                <div className="flex items-center gap-1">
+                  {(['uz', 'ru', 'en', 'tr'] as const).map((lng) => (
+                    <button
+                      key={lng}
+                      type="button"
+                      onClick={() => setLanguage(lng)}
+                      className={`px-2 py-1 rounded-md text-[11px] font-mono font-semibold border transition-colors ${
+                        language === lng
+                          ? 'bg-slate-900 text-white border-slate-900'
+                          : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                      }`}
+                    >
+                      {lng.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+
                 <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
                   <input
                     type="checkbox"
-                    checked={includeTopicImages}
-                    onChange={(e) => setIncludeTopicImages(e.target.checked)}
+                    checked={photoBackgroundMode}
+                    onChange={(e) => {
+                      setPhotoBackgroundMode(e.target.checked);
+                      if (e.target.checked) setIncludeTopicImages(true);
+                    }}
                     className="rounded border-slate-300 text-red-600 focus:ring-red-500"
                   />
                   <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
-                  <span>Mavzuga mos haqiqiy rasm qo&apos;shish</span>
+                  <span>16:9 to&apos;liq mavzu rasmi orqa foni</span>
                 </label>
+
+                {!photoBackgroundMode && (
+                  <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={includeTopicImages}
+                      onChange={(e) => setIncludeTopicImages(e.target.checked)}
+                      className="rounded border-slate-300 text-red-600 focus:ring-red-500"
+                    />
+                    <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
+                    <span>Mavzuga mos haqiqiy rasm qo&apos;shish</span>
+                  </label>
+                )}
 
                 <div className="flex items-center gap-2 text-xs">
                   <button

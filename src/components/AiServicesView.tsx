@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   Check,
+  ChevronDown,
+  ChevronUp,
   FileText,
+  Globe,
   GraduationCap,
+  Image as ImageIcon,
   Loader2,
   Palette,
   PenTool,
@@ -24,6 +29,7 @@ import { computeServicePrice, DEFAULT_PRICING_SETTINGS, formatSom } from '../dat
 import { AI_TONE_OPTIONS, SLIDE_THEMES } from '../data/slideThemes';
 import {
   AcademicWordStyle,
+  AiLanguage,
   AiServiceId,
   AiTone,
   AppPricingSettings,
@@ -138,6 +144,142 @@ function distributeContentTopicPhotos(
       imageUrl: undefined,
     };
   });
+}
+
+const AI_LANGUAGE_OPTIONS: Array<{
+  id: AiLanguage;
+  code: string;
+  label: string;
+  hint: string;
+}> = [
+  { id: 'uz', code: 'UZ', label: "O'zbekcha", hint: "O'zbek tilida" },
+  { id: 'ru', code: 'RU', label: 'Русский', hint: 'На русском языке' },
+  { id: 'en', code: 'EN', label: 'English', hint: 'In English' },
+  { id: 'tr', code: 'TR', label: 'Türkçe', hint: 'Türkçe olarak' },
+];
+
+function getLocalizedQuickSamples(serviceId: AiServiceId, lang: AiLanguage): string[] {
+  const byLang: Record<AiLanguage, Record<'notebook' | 'independent' | 'course' | 'essay' | 'slides', string[]>> = {
+    uz: {
+      notebook: [
+        'Python: sikllar va funksiyalar',
+        'Fizika: Nyuton qonunlari masalalari',
+        'Matematika: Kvadrat tenglamalar',
+      ],
+      independent: [
+        'Raqamli iqtisodiyotda sun’iy intellekt texnologiyalari',
+        'Jadidlar ma’rifatparvarlik harakati va ta’lim islohotlari',
+        'Ekologik xavfsizlik va yashil energiya manbalari',
+      ],
+      course: [
+        'Korxonalarda moliyaviy risklarni boshqarish strategiyasi',
+        'Ta’lim jarayonida zamonaviy axborot tizimlarini joriy etish',
+        'Kichik biznes subyektlarining raqobatbardoshligini oshirish',
+      ],
+      essay: [
+        'Sun’iy intellekt davrida akademik halollik va ilmiy etika',
+        'Markaziy Osiyoda suv resurslaridan barqaror foydalanish',
+        'Zamonaviy ta’limda tanqidiy fikrlash metodologiyasi',
+      ],
+      slides: [
+        'Sun’iy intellekt va kelajak kasblari',
+        'Amir Temur davlatchilik siyosati',
+        'Yashil iqtisodiyot va ekologiya',
+      ],
+    },
+    ru: {
+      notebook: [
+        'Python: циклы и функции',
+        'Физика: законы Ньютона и задачи',
+        'Математика: квадратные уравнения',
+      ],
+      independent: [
+        'Искусственный интеллект в цифровой экономике',
+        'Проблемы экологической безопасности и зеленая энергетика',
+        'Современные методы кибербезопасности в бизнесе',
+      ],
+      course: [
+        'Стратегия управления финансовыми рисками предприятия',
+        'Внедрение информационных систем в образовательный процесс',
+        'Повышение конкурентоспособности малого бизнеса',
+      ],
+      essay: [
+        'Академическая этика в эпоху искусственного интеллекта',
+        'Устойчивое управление водными ресурсами в регионе',
+        'Методология критического мышления в обучении',
+      ],
+      slides: [
+        'Искусственный интеллект и профессии будущего',
+        'Зеленая экономика и устойчивое развитие',
+        'История архитектуры Самарканда и Бухары',
+      ],
+    },
+    en: {
+      notebook: [
+        'Python: Loops and Functions Practice',
+        'Physics: Newton Laws Problem Set',
+        'Calculus: Derivatives and Applications',
+      ],
+      independent: [
+        'Artificial Intelligence in the Digital Economy',
+        'Renewable Energy Systems and Climate Resilience',
+        'Modern Cybersecurity Architecture for Enterprises',
+      ],
+      course: [
+        'Corporate Financial Risk Management Strategy',
+        'Digital Transformation in Higher Education Systems',
+        'Enhancing Competitiveness of Small Enterprises',
+      ],
+      essay: [
+        'Academic Integrity in the Era of Generative AI',
+        'Sustainable Water Resource Management in Central Asia',
+        'Critical Thinking Pedagogy in Modern Classrooms',
+      ],
+      slides: [
+        'Artificial Intelligence and Future Careers',
+        'Green Economy and Sustainable Innovation',
+        'Principles of Modern Astrophysics',
+      ],
+    },
+    tr: {
+      notebook: [
+        'Python: Döngüler ve Fonksiyonlar',
+        'Fizik: Newton Hareket Yasaları',
+        'Matematik: İkinci Dereceden Denklemler',
+      ],
+      independent: [
+        'Dijital Ekonomide Yapay Zeka Teknolojileri',
+        'Yenilenebilir Enerji ve Çevre Güvenliği',
+        'Kurumsal Bilgi Güvenliği Mimarisi',
+      ],
+      course: [
+        'İşletmelerde Finansal Risk Yönetimi Stratejisi',
+        'Eğitim Süreçlerinde Modern Bilişim Sistemleri',
+        'Küçük İşletmelerin Rekabet Gücünü Artırma',
+      ],
+      essay: [
+        'Yapay Zeka Çağında Akademik Dürüstlük ve Etik',
+        'Sürdürülebilir Su Kaynakları Yönetimi',
+        'Modern Eğitimde Eleştirel Düşünme Yöntemleri',
+      ],
+      slides: [
+        'Yapay Zeka ve Geleceğin Meslekleri',
+        'Yeşil Ekonomi ve Sürdürülebilir Kalkınma',
+        'Türkistan Mimarisi ve Kültürel Miras',
+      ],
+    },
+  };
+  const bucket =
+    serviceId === 'stitched_notebook_pdf'
+      ? 'notebook'
+      : serviceId === 'independent_work_word'
+        ? 'independent'
+        : serviceId === 'course_work_word'
+          ? 'course'
+          : serviceId === 'essay_article_word'
+            ? 'essay'
+            : 'slides';
+  return byLang[lang][bucket];
 }
 
 export interface AiGeneratedPayload {
@@ -300,6 +442,10 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
 
   const [slideCount, setSlideCount] = useState<number>(7);
   const [slideCountInput, setSlideCountInput] = useState<string>('7');
+  const [language, setLanguage] = useState<AiLanguage>('uz');
+  const [photoBackgroundMode, setPhotoBackgroundMode] = useState<boolean>(true);
+  const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
+  const [showTitleDetails, setShowTitleDetails] = useState<boolean>(false);
   const [designTheme, setDesignTheme] = useState<SlideDesignTheme>('academic_gold');
   const [aiTone, setAiTone] = useState<AiTone>('academic');
   const [taskCount, setTaskCount] = useState<number>(4);
@@ -429,36 +575,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
     return <PenTool className="w-4 h-4" />;
   };
 
-  const quickSamples = isNotebookService
-    ? [
-        'Python: sikllar va funksiyalar',
-        'Fizika: Nyuton qonunlari masalalari',
-        'Matematika: Kvadrat tenglamalar',
-      ]
-    : isIndependentWork
-      ? [
-          'Raqamli iqtisodiyotda sun’iy intellekt texnologiyalari',
-          'Jadidlar ma’rifatparvarlik harakati va ta’lim islohotlari',
-          'Ekologik xavfsizlik va yashil energiya manbalari',
-        ]
-      : isCourseWork
-        ? [
-            'Korxonalarda moliyaviy risklarni boshqarish strategiyasi',
-            'Ta’lim jarayonida zamonaviy axborot tizimlarini joriy etish',
-            'Kichik biznes subyektlarining raqobatbardoshligini oshirish',
-          ]
-        : isEssayArticle
-          ? [
-              'Sun’iy intellekt davrida akademik halollik va ilmiy etika',
-              'Markaziy Osiyoda suv resurslaridan barqaror foydalanish',
-              'Zamonaviy ta’limda tanqidiy fikrlash metodologiyasi',
-            ]
-          : [
-              'Sun’iy intellekt va kelajak kasblari',
-              'Amir Temur davlatchilik siyosati',
-              'Yashil iqtisodiyot va ekologiya',
-              'Startap loyiha taqdimoti',
-            ];
+  const quickSamples = getLocalizedQuickSamples(selectedService, language);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -616,16 +733,23 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
 
     try {
       const chosenDocStyle = isEssayArticle ? essayStyle : academicStyle;
+      const effectiveIncludeImages = isAiCanvasService
+        ? includeTopicImages || photoBackgroundMode
+        : isPptxService
+          ? photoBackgroundMode
+          : undefined;
       const baseBody = {
         serviceId: selectedService,
         topic: cleanTopic,
+        language,
         details: details.trim() || undefined,
         designTheme: isSlideGroup ? designTheme : undefined,
         aiTone,
         taskCount: isNotebookService ? taskCount : undefined,
         sectionCount: isAcademicWordService ? activeSectionCount : undefined,
         academicStyle: isAcademicWordService ? chosenDocStyle : undefined,
-        includeTopicImages: isAiCanvasService ? includeTopicImages : undefined,
+        includeTopicImages: effectiveIncludeImages,
+        photoBackgroundMode: isSlideGroup ? photoBackgroundMode : undefined,
         institution: institution.trim() || undefined,
         faculty: faculty.trim() || undefined,
         department: department.trim() || undefined,
@@ -640,6 +764,8 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
       };
 
       const meta = {
+        language,
+        photoBackgroundMode,
         institution: institution.trim() || undefined,
         faculty: faculty.trim() || undefined,
         department: department.trim() || undefined,
@@ -934,21 +1060,32 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
           const nextData = nextRes.data as { pages?: CanvasPage[] };
           const rawNextPages = Array.isArray(nextData?.pages) ? nextData.pages : [];
           let usedInChunk = 0;
-          const resolvedChunkPages = rawNextPages.map((p) => ({
-            ...p,
-            elements: p.elements
-              .map((el) => {
-                if (el.type === 'image' && typeof el.src === 'string' && el.src.startsWith('__PENDING_PHOTO_')) {
-                  const slotIdx = Number(el.src.replace('__PENDING_PHOTO_', '').replace('__', '')) || 0;
-                  const realSrc = unusedPhotos[slotIdx] || unusedPhotos[0];
-                  usedInChunk += 1;
-                  return realSrc ? { ...el, src: realSrc } : el;
-                }
-                return el;
-              })
-              .filter((el) => !(el.type === 'image' && typeof el.src === 'string' && el.src.startsWith('__PENDING_PHOTO_'))),
-          }));
-          if (usedInChunk > 0) {
+          const resolvedChunkPages = rawNextPages.map((p, pIdx) => {
+            let resolvedBg = p.backgroundImage;
+            if (typeof resolvedBg === 'string' && resolvedBg.startsWith('__PENDING_PHOTO_')) {
+              const slotIdx = Number(resolvedBg.replace('__PENDING_PHOTO_', '').replace('__', '')) || 0;
+              resolvedBg =
+                unusedPhotos.length > 0
+                  ? unusedPhotos[(accumulatedPages.length + pIdx + slotIdx) % unusedPhotos.length]
+                  : undefined;
+            }
+            return {
+              ...p,
+              backgroundImage: resolvedBg,
+              elements: p.elements
+                .map((el) => {
+                  if (el.type === 'image' && typeof el.src === 'string' && el.src.startsWith('__PENDING_PHOTO_')) {
+                    const slotIdx = Number(el.src.replace('__PENDING_PHOTO_', '').replace('__', '')) || 0;
+                    const realSrc = unusedPhotos[slotIdx] || unusedPhotos[0];
+                    usedInChunk += 1;
+                    return realSrc ? { ...el, src: realSrc } : el;
+                  }
+                  return el;
+                })
+                .filter((el) => !(el.type === 'image' && typeof el.src === 'string' && el.src.startsWith('__PENDING_PHOTO_'))),
+            };
+          });
+          if (!photoBackgroundMode && usedInChunk > 0) {
             unusedPhotos = unusedPhotos.slice(usedInChunk);
           }
           accumulatedPages = [...accumulatedPages, ...resolvedChunkPages];
@@ -991,7 +1128,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
           docTitle = nbData.coverTitle || cleanTopic;
         } else if (selectedService === 'five_block_infographic') {
           const infoData = payload.data as GeneratedInfographicData;
-          builtPages = buildFiveBlockInfographic(infoData);
+          builtPages = buildFiveBlockInfographic(infoData, meta);
           docTitle = infoData.mainTitle || cleanTopic;
         } else if (selectedService === 'ai_canvas_design') {
           const canvasData = payload.data as { deckTitle?: string; pages?: CanvasPage[] };
@@ -1040,26 +1177,56 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
     }
   };
 
+  const selectedLangOption =
+    AI_LANGUAGE_OPTIONS.find((item) => item.id === language) || AI_LANGUAGE_OPTIONS[0];
+
+  const filledTitleCount = [
+    institution,
+    faculty,
+    department,
+    subject,
+    course,
+    groupName,
+    teacher,
+  ].filter((v) => v.trim().length > 0).length;
+
+  const goToStep = (nextStep: 1 | 2 | 3) => {
+    if (isGenerating) return;
+    if (nextStep === 3 && !topic.trim()) {
+      setErrorMsg('Iltimos, avval mavzu nomini kiriting.');
+      setWizardStep(2);
+      return;
+    }
+    setErrorMsg(null);
+    setWizardStep(nextStep);
+  };
+
+  const handleWizardSubmit = (e: React.FormEvent) => {
+    if (wizardStep < 3) {
+      e.preventDefault();
+      goToStep((wizardStep + 1) as 2 | 3);
+      return;
+    }
+    void handleSubmit(e);
+  };
+
   return (
-    <main className="flex-1 overflow-y-auto bg-[#F4F4F6] px-3.5 py-4 md:px-6 md:py-5">
-      <div className="max-w-5xl mx-auto space-y-3.5">
+    <main className="flex-1 overflow-y-auto bg-[#F4F4F6] px-3.5 py-4 md:px-6 md:py-6">
+      <div className="max-w-4xl mx-auto space-y-4">
         {/* Compact Header Bar */}
-        <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+        <section className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-red-600" />
-              <h1 className="font-display text-base md:text-lg font-bold text-zinc-900">
-                Akademik va Taqdimot Xizmatlari
-              </h1>
-            </div>
-            <p className="text-xs text-zinc-500">
-              Yo'nalishni tanlang, mavzuni kiriting va tayyor hujjatni yuklab oling.
+            <h1 className="font-display text-lg md:text-xl font-bold text-zinc-900">
+              AI Hujjat va Slayd Studiyasi
+            </h1>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              3 oddiy qadamda slayd, mustaqil ish yoki akademik hujjat tayyorlang
             </p>
           </div>
 
-          <div className="flex items-center gap-2.5 bg-[#111113] text-white border border-zinc-800 rounded-xl px-3 py-1.5 self-start sm:self-auto">
-            <Wallet className="w-3.5 h-3.5 text-red-500" />
-            <div className="text-xs">
+          <div className="flex items-center gap-2.5 bg-[#111113] text-white border border-zinc-800 rounded-xl px-3.5 py-2 self-start sm:self-auto shrink-0">
+            <Wallet className="w-4 h-4 text-red-500 shrink-0" />
+            <div className="text-xs whitespace-nowrap">
               <span className="text-zinc-400">Balans: </span>
               <span className="font-mono tabular-nums font-bold text-white">
                 {formatSom(balance)}
@@ -1069,7 +1236,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
               <button
                 type="button"
                 onClick={onRequestTopUp}
-                className="ml-1 px-2.5 py-0.5 text-[11px] font-medium text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors whitespace-nowrap"
+                className="ml-1 px-2.5 py-1 min-h-[32px] text-[11px] font-medium text-white bg-red-600 hover:bg-red-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 To'ldirish
               </button>
@@ -1077,691 +1244,825 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
           </div>
         </section>
 
-        {/* PRIMARY ROW: 4 Main Services (Slayd, Mustaqil ish, Kurs ishi, Esse / Maqola) */}
-        <section className="space-y-2">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-            {PRIMARY_SERVICE_GROUPS.map((group) => {
-              const active = activeCategory === group.id;
-              return (
-                <button
-                  key={group.id}
-                  type="button"
-                  disabled={isGenerating}
-                  onClick={() => {
-                    onSelectService(group.defaultServiceId);
-                    setErrorMsg(null);
-                  }}
-                  className={`text-left rounded-xl px-3 py-2.5 border transition-all flex flex-col justify-between gap-1.5 bg-white min-h-[44px] ${
-                    active
-                      ? 'border-red-600 ring-2 ring-red-600/15 bg-red-50/20'
-                      : 'border-zinc-200 hover:border-zinc-300'
-                  } disabled:opacity-60`}
-                >
-                  <div className="flex items-center justify-between gap-1.5">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span
-                        className="w-6 h-6 rounded-lg flex items-center justify-center text-white shrink-0"
-                        style={{ backgroundColor: active ? '#DC2626' : group.accentColor }}
-                      >
-                        {renderPrimaryIcon(group.id)}
-                      </span>
-                      <span className="text-xs md:text-sm font-bold text-zinc-900 truncate">
-                        {group.title}
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-mono font-medium px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-600 shrink-0 whitespace-nowrap">
-                      {group.formatLabel}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] text-zinc-500 truncate">{group.subtitle}</span>
-                    <span className="text-[11px] font-mono tabular-nums font-semibold text-red-600 shrink-0">
-                      {formatSom(getPrimaryGroupPrice(group.id))}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Compact Secondary Row */}
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-medium text-zinc-500">Qo'shimcha:</span>
-            {AI_SERVICES.filter((s) => s.category === 'tools').map((tool) => {
-              const active = selectedService === tool.id;
-              return (
-                <button
-                  key={tool.id}
-                  type="button"
-                  disabled={isGenerating}
-                  onClick={() => {
-                    onSelectService(tool.id);
-                    setErrorMsg(null);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap ${
-                    active
-                      ? 'bg-zinc-900 text-white border-zinc-900'
-                      : 'bg-white text-zinc-700 border-zinc-200 hover:border-zinc-300'
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>{tool.shortTitle}</span>
-                  <span className={`font-mono tabular-nums text-[11px] ${active ? 'text-zinc-300' : 'text-zinc-500'}`}>
-                    ({formatSom(effectivePricing.services[tool.id]?.basePrice ?? 0)})
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        {/* INPUTS FIRST: Main Form Card Immediately Visible */}
-        <form
-          onSubmit={handleSubmit}
-          className="bg-white border border-zinc-200 rounded-2xl p-4 md:p-5 space-y-4"
+        {/* Sequential 3-Step Indicator */}
+        <nav
+          aria-label="Yaratish bosqichlari"
+          className="grid grid-cols-3 gap-2 bg-white border border-zinc-200 rounded-2xl p-1.5"
         >
-          {/* Form Header + Immediate Price & Action */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-zinc-100">
-            <div className="min-w-0">
-              <h2 className="text-sm md:text-base font-bold text-zinc-900 truncate">
-                {service.title}
-              </h2>
-              <p className="text-xs text-zinc-500 truncate">{service.subtitle}</p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <div className="text-right">
-                <div className="text-xs font-mono tabular-nums font-bold text-red-700 bg-red-50 border border-red-100 px-2.5 py-1 rounded-lg">
-                  {formatSom(currentPrice)}
-                </div>
-                {priceRuleHint && (
-                  <div className="text-[10px] text-zinc-400 mt-0.5">{priceRuleHint}</div>
-                )}
-              </div>
+          {[
+            { num: 1 as const, label: '1. Xizmat va til' },
+            { num: 2 as const, label: '2. Mavzu va hajm' },
+            { num: 3 as const, label: '3. Dizayn va yaratish' },
+          ].map((step) => {
+            const active = wizardStep === step.num;
+            const completed = wizardStep > step.num;
+            return (
               <button
-                type="submit"
+                key={step.num}
+                type="button"
                 disabled={isGenerating}
-                className="px-4 py-2 rounded-xl text-xs md:text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 transition-colors flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                onClick={() => goToStep(step.num)}
+                className={`min-h-[44px] px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 whitespace-nowrap truncate disabled:opacity-60 ${
+                  active
+                    ? 'bg-zinc-900 text-white'
+                    : completed
+                      ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100/80'
+                      : 'text-zinc-500 hover:bg-zinc-100 hover:text-zinc-800'
+                }`}
               >
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    <span>Jarayonda...</span>
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Yaratish</span>
-                  </>
-                )}
+                {completed && <Check className="w-3.5 h-3.5 shrink-0 text-emerald-600" />}
+                <span className="truncate">{step.label}</span>
               </button>
-            </div>
-          </div>
+            );
+          })}
+        </nav>
 
-          {/* 1. CORE INPUTS AT TOP */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <div className="md:col-span-8 space-y-1.5">
-              <label htmlFor="ai-topic" className="block text-xs font-semibold text-slate-800">
-                Mavzu nomi <span className="text-red-500">*</span>
-              </label>
-              <input
-                id="ai-topic"
-                type="text"
-                value={topic}
-                onChange={(e) => setTopic(e.target.value)}
-                placeholder={
-                  isIndependentWork
-                    ? 'Masalan: Raqamli iqtisodiyotda sun’iy intellektning o‘rni'
-                    : isCourseWork
-                      ? 'Masalan: Korxona moliyaviy barqarorligini tahlil qilish usullari'
-                      : isEssayArticle
-                        ? 'Masalan: Zamonaviy ta’limda tanqidiy fikrlash metodologiyasi'
-                        : isNotebookService
-                          ? 'Masalan: C++ dasturlash: sikl va massivlar'
-                          : 'Masalan: Amir Temur davlatchilik siyosati'
-                }
-                className="w-full text-sm text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-xl px-3.5 py-2.5 outline-none transition-colors"
-              />
-              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                <span className="text-[11px] text-slate-400">Namuna:</span>
-                {quickSamples.map((sample) => (
-                  <button
-                    key={sample}
-                    type="button"
-                    onClick={() => setTopic(sample)}
-                    className="px-2 py-0.5 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors"
-                  >
-                    {sample}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Volume / Slide Count Input Right Beside Topic */}
-            <div className="md:col-span-4 space-y-1.5">
-              {isPptxService && (
-                <>
-                  <label htmlFor="ai-slides" className="block text-xs font-semibold text-slate-800">
-                    Slaydlar soni (5–30)
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      id="ai-slides"
-                      type="number"
-                      min={5}
-                      max={30}
-                      inputMode="numeric"
-                      value={slideCountInput}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        setSlideCountInput(raw);
-                        const parsed = Number(raw);
-                        if (Number.isFinite(parsed) && parsed > 0) {
-                          setSlideCount(Math.min(30, Math.max(5, Math.round(parsed))));
-                        }
-                      }}
-                      onBlur={() => {
-                        const parsed = Number(slideCountInput);
-                        const clamped =
-                          Number.isFinite(parsed) && parsed > 0
-                            ? Math.min(30, Math.max(5, Math.round(parsed)))
-                            : 7;
-                        setSlideCount(clamped);
-                        setSlideCountInput(String(clamped));
-                      }}
-                      className="w-20 text-sm font-mono tabular-nums text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-xl px-3 py-2 outline-none"
-                    />
-                    <div className="flex items-center gap-1">
-                      {[7, 10, 15, 20].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => {
-                            setSlideCount(n);
-                            setSlideCountInput(String(n));
-                          }}
-                          className={`px-2 py-2 text-xs font-mono tabular-nums rounded-lg border transition-colors ${
-                            effectiveSlideCount === n
-                              ? 'bg-red-600 text-white border-red-600'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {n}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {isAiCanvasService && (
-                <>
-                  <label htmlFor="ai-canvas-slides" className="block text-xs font-semibold text-slate-800">
-                    Slaydlar soni (1–20)
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      id="ai-canvas-slides"
-                      type="number"
-                      min={1}
-                      max={20}
-                      inputMode="numeric"
-                      value={canvasSlideCountInput}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        setCanvasSlideCountInput(raw);
-                        const parsed = Number(raw);
-                        if (Number.isFinite(parsed) && parsed > 0) {
-                          setCanvasSlideCount(Math.min(20, Math.max(1, Math.round(parsed))));
-                        }
-                      }}
-                      onBlur={() => {
-                        const parsed = Number(canvasSlideCountInput);
-                        const clamped =
-                          Number.isFinite(parsed) && parsed > 0
-                            ? Math.min(20, Math.max(1, Math.round(parsed)))
-                            : 3;
-                        setCanvasSlideCount(clamped);
-                        setCanvasSlideCountInput(String(clamped));
-                      }}
-                      className="w-20 text-sm font-mono tabular-nums text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-xl px-3 py-2 outline-none"
-                    />
-                    <div className="flex items-center gap-1">
-                      {[1, 3, 5, 10].map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => {
-                            setCanvasSlideCount(n);
-                            setCanvasSlideCountInput(String(n));
-                          }}
-                          className={`px-2 py-2 text-xs font-mono tabular-nums rounded-lg border transition-colors ${
-                            effectiveCanvasCount === n
-                              ? 'bg-red-600 text-white border-red-600'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {n}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </>
-              )}
-
-              {(isIndependentWork || isCourseWork) && (
-                <>
-                  <label htmlFor="ai-chapters" className="block text-xs font-semibold text-slate-800">
-                    Boblar hajmi
-                  </label>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[2, 3, 4].map((ch) => {
-                      const val = isCourseWork ? courseChapters : academicChapters;
-                      return (
-                        <button
-                          key={ch}
-                          type="button"
-                          onClick={() =>
-                            isCourseWork ? setCourseChapters(ch) : setAcademicChapters(ch)
-                          }
-                          className={`py-2 text-xs font-semibold rounded-xl border transition-colors ${
-                            val === ch
-                              ? 'bg-red-600 text-white border-red-600'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {ch} bob
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
-
-              {isEssayArticle && (
-                <>
-                  <label className="block text-xs font-semibold text-slate-800">
-                    Maqola / Esse hajmi
-                  </label>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {[
-                      { v: 1, label: 'Standart' },
-                      { v: 2, label: 'Kengaytirilgan' },
-                    ].map((opt) => (
-                      <button
-                        key={opt.v}
-                        type="button"
-                        onClick={() => setEssayParts(opt.v)}
-                        className={`py-2 text-xs font-semibold rounded-xl border transition-colors ${
-                          essayParts === opt.v
-                            ? 'bg-red-600 text-white border-red-600'
-                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </>
-              )}
-
-              {isNotebookService && (
-                <>
-                  <label htmlFor="ai-tasks" className="block text-xs font-semibold text-slate-800">
-                    Topshiriqlar soni
-                  </label>
-                  <select
-                    id="ai-tasks"
-                    value={taskCount}
-                    onChange={(e) => setTaskCount(Number(e.target.value))}
-                    className="w-full text-sm font-mono text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 rounded-xl px-3 py-2 outline-none"
-                  >
-                    {[2, 4, 6, 8].map((n) => (
-                      <option key={n} value={n}>
-                        {n} ta blok ({1 + Math.ceil(n / 2)} sahifa)
-                      </option>
-                    ))}
-                  </select>
-                </>
-              )}
-
-              {selectedService === 'five_block_infographic' && (
-                <>
-                  <label className="block text-xs font-semibold text-slate-800">Format</label>
-                  <div className="text-xs font-mono text-slate-600 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2.5">
-                    16:9 · 5 blokli poster
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* 2. COMPACT DESIGN & STYLE SELECTORS */}
-          <div className="pt-2 border-t border-zinc-100 space-y-3">
-            {/* Slide Sub-template & Compact Theme Chips */}
-            {isSlideGroup && (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-700">Slayd andozasi:</span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {AI_SERVICES.filter((s) => s.category === 'slides').map((sub) => {
-                      const active = selectedService === sub.id;
-                      return (
-                        <button
-                          key={sub.id}
-                          type="button"
-                          onClick={() => onSelectService(sub.id)}
-                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
-                            active
-                              ? 'bg-zinc-900 text-white border-zinc-900'
-                              : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                          }`}
-                        >
-                          {sub.shortTitle}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Compact Color Swatch Grid */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                      <Palette className="w-3.5 h-3.5 text-red-600" />
-                      <span>Dizayn rangi:</span>
-                    </span>
-                    <span className="text-[11px] text-slate-500">
-                      {SLIDE_THEMES.find((t) => t.id === designTheme)?.name}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                    {SLIDE_THEMES.map((theme) => {
-                      const selected = designTheme === theme.id;
-                      return (
-                        <button
-                          key={theme.id}
-                          type="button"
-                          onClick={() => setDesignTheme(theme.id)}
-                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-all ${
-                            selected
-                              ? 'border-red-600 bg-red-50/60 ring-1 ring-red-500/20'
-                              : 'border-slate-200 bg-white hover:border-slate-300'
-                          }`}
-                        >
-                          <span
-                            className="w-5 h-5 rounded-md border border-black/15 shrink-0 flex items-center justify-center"
-                            style={{ backgroundColor: theme.pageBg }}
-                          >
-                            <span
-                              className="w-2.5 h-2.5 rounded-full"
-                              style={{ backgroundColor: theme.primaryAccent }}
-                            />
-                          </span>
-                          <span className="text-xs font-medium text-slate-800 truncate flex-1">
-                            {theme.name}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {isAiCanvasService && (
-                  <label className="flex items-center gap-2 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={includeTopicImages}
-                      onChange={(e) => setIncludeTopicImages(e.target.checked)}
-                      className="rounded border-slate-300 text-red-600 focus:ring-red-500"
-                    />
-                    <span>Mavzuga mos real rasmlarni kanvasga joylashtirish</span>
-                  </label>
-                )}
-              </div>
-            )}
-
-            {/* Academic Work / Essay Style Selector */}
-            {isAcademicWordService && (
-              <div className="space-y-1.5">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700">
-                  <Palette className="w-3.5 h-3.5 text-red-600" />
-                  <span>
-                    {isEssayArticle ? 'Maqola / Esse formati:' : "Hujjat dizayni (O'zDST standarti):"}
+        {/* Active Step Form Panel */}
+        <form
+          onSubmit={handleWizardSubmit}
+          className="bg-white border border-zinc-200 rounded-2xl p-4 md:p-6 space-y-5"
+        >
+          {/* STEP 1: Service & Language */}
+          {wizardStep === 1 && (
+            <div className="space-y-5">
+              {/* Language Selector */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
+                    <Globe className="w-4 h-4 text-red-600 shrink-0" />
+                    <span>Hujjat tilini tanlang</span>
                   </span>
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                  {(isEssayArticle ? ESSAY_ARTICLE_STYLES : ACADEMIC_WORK_STYLES).map((st) => {
-                    const currentStyle = isEssayArticle ? essayStyle : academicStyle;
-                    const active = currentStyle === st.id;
+                  <span className="text-xs text-zinc-500">{selectedLangOption.hint}</span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {AI_LANGUAGE_OPTIONS.map((langOpt) => {
+                    const active = language === langOpt.id;
                     return (
                       <button
-                        key={st.id}
+                        key={langOpt.id}
                         type="button"
-                        onClick={() =>
-                          isEssayArticle ? setEssayStyle(st.id) : setAcademicStyle(st.id)
-                        }
-                        className={`text-left px-3 py-2 rounded-lg border transition-colors ${
+                        disabled={isGenerating}
+                        onClick={() => setLanguage(langOpt.id)}
+                        className={`min-h-[44px] px-3 py-2.5 rounded-xl border text-left transition-colors flex items-center gap-2.5 ${
                           active
-                            ? 'border-red-600 bg-red-50/50 text-slate-900'
-                            : 'border-slate-200 bg-slate-50/70 text-slate-700 hover:bg-slate-100'
+                            ? 'border-zinc-900 bg-zinc-900 text-white'
+                            : 'border-zinc-200 bg-zinc-50/70 text-zinc-800 hover:border-zinc-300 hover:bg-zinc-100/70'
                         }`}
                       >
-                        <div className="text-xs font-semibold">{st.label}</div>
-                        <div className="text-[11px] text-slate-500 truncate">{st.shortDesc}</div>
+                        <span
+                          className={`text-[11px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                            active ? 'bg-white/15 text-white' : 'bg-white border border-zinc-200 text-zinc-700'
+                          }`}
+                        >
+                          {langOpt.code}
+                        </span>
+                        <span className="text-xs sm:text-sm font-semibold truncate">{langOpt.label}</span>
                       </button>
                     );
                   })}
                 </div>
               </div>
-            )}
 
-            {/* Compact 1-row AI Tone */}
-            <div className="space-y-1.5">
-              <span className="text-xs font-semibold text-slate-700">Bayon uslubi:</span>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                {AI_TONE_OPTIONS.map((tone) => {
-                  const active = aiTone === tone.id;
-                  return (
-                    <button
-                      key={tone.id}
-                      type="button"
-                      onClick={() => setAiTone(tone.id)}
-                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium text-left transition-colors truncate ${
-                        active
-                          ? 'bg-zinc-900 text-white border-zinc-900'
-                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
-                      }`}
-                    >
-                      {tone.label}
-                    </button>
-                  );
-                })}
+              <div className="border-t border-zinc-100 pt-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-zinc-900">Xizmat turini tanlang</span>
+                  <span className="text-xs text-zinc-500">Tanlangan: {service.shortTitle}</span>
+                </div>
+
+                {/* 4 Primary Services */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {PRIMARY_SERVICE_GROUPS.map((group) => {
+                    const active = activeCategory === group.id;
+                    return (
+                      <button
+                        key={group.id}
+                        type="button"
+                        disabled={isGenerating}
+                        onClick={() => {
+                          onSelectService(group.defaultServiceId);
+                          setErrorMsg(null);
+                        }}
+                        className={`text-left rounded-xl p-3.5 border transition-all flex items-center justify-between gap-3 min-h-[68px] ${
+                          active
+                            ? 'border-red-600 ring-2 ring-red-600/15 bg-red-50/30'
+                            : 'border-zinc-200 bg-white hover:border-zinc-300'
+                        } disabled:opacity-60`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <span
+                            className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0"
+                            style={{ backgroundColor: active ? '#DC2626' : group.accentColor }}
+                          >
+                            {renderPrimaryIcon(group.id)}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-bold text-zinc-900 truncate">{group.title}</div>
+                            <div className="text-xs text-zinc-500 truncate">
+                              {group.subtitle} · {group.formatLabel}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-xs font-mono tabular-nums font-bold text-red-600 shrink-0 whitespace-nowrap">
+                          {formatSom(getPrimaryGroupPrice(group.id))}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Secondary Tools */}
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-xs font-medium text-zinc-500">Qo'shimcha formatlar:</span>
+                  {AI_SERVICES.filter((s) => s.category === 'tools').map((tool) => {
+                    const active = selectedService === tool.id;
+                    return (
+                      <button
+                        key={tool.id}
+                        type="button"
+                        disabled={isGenerating}
+                        onClick={() => {
+                          onSelectService(tool.id);
+                          setErrorMsg(null);
+                        }}
+                        className={`min-h-[44px] inline-flex items-center gap-2 px-3 py-2 rounded-xl border text-xs font-medium transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-zinc-900 text-white border-zinc-900'
+                            : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:border-zinc-300'
+                        }`}
+                      >
+                        <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                        <span>{tool.shortTitle}</span>
+                        <span
+                          className={`font-mono tabular-nums text-[11px] ${
+                            active ? 'text-zinc-300' : 'text-zinc-500'
+                          }`}
+                        >
+                          · {formatSom(effectivePricing.services[tool.id]?.basePrice ?? 0)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
+          )}
 
-          {/* 3. SEPARATED TITUL & AUTHOR METADATA */}
-          <div className="pt-2 border-t border-zinc-100 space-y-2.5">
-            <div className="text-xs font-semibold text-slate-700">
-              Titul varag‘i va ijrochi ma’lumotlari (har bir band alohida)
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-              <div className="space-y-1">
-                <label htmlFor="ai-inst" className="block text-[11px] font-medium text-slate-600">
-                  Ta'lim muassasasi
-                </label>
-                <input
-                  id="ai-inst"
-                  type="text"
-                  value={institution}
-                  onChange={(e) => setInstitution(e.target.value)}
-                  placeholder="Masalan: O'zMU / TATU / SamDU"
-                  className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
-                />
+          {/* STEP 2: Topic, Count & Optional Title Details */}
+          {wizardStep === 2 && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-100">
+                <div className="text-xs text-zinc-500">
+                  <span className="font-semibold text-zinc-900">{service.title}</span>
+                  <span> · </span>
+                  <span>{selectedLangOption.label}</span>
+                </div>
+                <div className="text-xs font-mono tabular-nums font-bold text-red-700">
+                  Narxi: {formatSom(currentPrice)}
+                </div>
               </div>
 
-              <div className="space-y-1">
-                <label htmlFor="ai-faculty" className="block text-[11px] font-medium text-slate-600">
-                  Fakultet
-                </label>
-                <input
-                  id="ai-faculty"
-                  type="text"
-                  value={faculty}
-                  onChange={(e) => setFaculty(e.target.value)}
-                  placeholder="Masalan: Iqtisodiyot fakulteti"
-                  className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="ai-department" className="block text-[11px] font-medium text-slate-600">
-                  Kafedra
-                </label>
-                <input
-                  id="ai-department"
-                  type="text"
-                  value={department}
-                  onChange={(e) => setDepartment(e.target.value)}
-                  placeholder="Masalan: Menejment kafedrasi"
-                  className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="ai-subject" className="block text-[11px] font-medium text-slate-600">
-                  Fan nomi
-                </label>
-                <input
-                  id="ai-subject"
-                  type="text"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  placeholder="Masalan: Makroiqtisodiyot"
-                  className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="ai-course" className="block text-[11px] font-medium text-slate-600">
-                  Kurs (alohida)
-                </label>
-                <input
-                  id="ai-course"
-                  type="text"
-                  value={course}
-                  onChange={(e) => setCourse(e.target.value)}
-                  placeholder="Masalan: 3-kurs"
-                  className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="ai-group" className="block text-[11px] font-medium text-slate-600">
-                  Guruh (alohida)
-                </label>
-                <input
-                  id="ai-group"
-                  type="text"
-                  value={groupName}
-                  onChange={(e) => setGroupName(e.target.value)}
-                  placeholder="Masalan: 214-22 guruh"
-                  className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="ai-author" className="block text-[11px] font-medium text-slate-600">
-                  Tayyorladi / Bajaruvchi (F.I.O.)
-                </label>
-                <input
-                  id="ai-author"
-                  type="text"
-                  value={authorName}
-                  onChange={(e) => setAuthorName(e.target.value)}
-                  placeholder="Masalan: Karimov Sardor"
-                  className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label htmlFor="ai-teacher" className="block text-[11px] font-medium text-slate-600">
-                  Tekshiruvchi / Ilmiy rahbar
-                </label>
-                <input
-                  id="ai-teacher"
-                  type="text"
-                  value={teacher}
-                  onChange={(e) => setTeacher(e.target.value)}
-                  placeholder="Masalan: dots. A. Raximov"
-                  className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <label htmlFor="ai-city" className="block text-[11px] font-medium text-slate-600">
-                    Shahar
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div className="md:col-span-8 space-y-2">
+                  <label htmlFor="ai-topic" className="block text-xs font-semibold text-zinc-900">
+                    Mavzu nomi <span className="text-red-500">*</span>
                   </label>
                   <input
-                    id="ai-city"
+                    id="ai-topic"
                     type="text"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    placeholder="Toshkent"
-                    className="w-full text-xs text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-2.5 py-2 outline-none"
+                    value={topic}
+                    onChange={(e) => {
+                      setTopic(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    placeholder={
+                      language === 'ru'
+                        ? 'Например: Искусственный интеллект в современной экономике'
+                        : language === 'en'
+                          ? 'Example: Artificial Intelligence in Modern Education'
+                          : language === 'tr'
+                            ? 'Örnek: Dijital Ekonomide Yapay Zeka Uygulamaları'
+                            : isIndependentWork
+                              ? 'Masalan: Raqamli iqtisodiyotda sun’iy intellektning o‘rni'
+                              : isCourseWork
+                                ? 'Masalan: Korxona moliyaviy barqarorligini tahlil qilish usullari'
+                                : isEssayArticle
+                                  ? 'Masalan: Zamonaviy ta’limda tanqidiy fikrlash metodologiyasi'
+                                  : isNotebookService
+                                    ? 'Masalan: C++ dasturlash: sikl va massivlar'
+                                    : 'Masalan: Amir Temur davlatchilik siyosati'
+                    }
+                    className="w-full min-h-[44px] text-sm text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-xl px-3.5 py-2.5 outline-none transition-colors"
                   />
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                    <span className="text-[11px] text-zinc-400">Tayyor namunalar:</span>
+                    {quickSamples.map((sample) => (
+                      <button
+                        key={sample}
+                        type="button"
+                        onClick={() => {
+                          setTopic(sample);
+                          if (errorMsg) setErrorMsg(null);
+                        }}
+                        className="px-2.5 py-1.5 text-[11px] font-medium text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors text-left"
+                      >
+                        {sample}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="space-y-1">
-                  <label htmlFor="ai-year" className="block text-[11px] font-medium text-slate-600">
-                    {isNotebookService ? 'Daftar №' : "O'quv yili"}
-                  </label>
-                  {isNotebookService ? (
-                    <input
-                      id="ai-year"
-                      type="text"
-                      value={notebookNumber}
-                      onChange={(e) => setNotebookNumber(e.target.value)}
-                      className="w-full text-xs font-mono text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-2.5 py-2 outline-none"
-                    />
-                  ) : (
-                    <input
-                      id="ai-year"
-                      type="text"
-                      value={academicYear}
-                      onChange={(e) => setAcademicYear(e.target.value)}
-                      className="w-full text-xs font-mono text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-lg px-2.5 py-2 outline-none"
-                    />
+
+                {/* Volume / Slide Count */}
+                <div className="md:col-span-4 space-y-2">
+                  {isPptxService && (
+                    <>
+                      <label htmlFor="ai-slides" className="block text-xs font-semibold text-zinc-900">
+                        Slaydlar soni (5–30)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          id="ai-slides"
+                          type="number"
+                          min={5}
+                          max={30}
+                          inputMode="numeric"
+                          value={slideCountInput}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setSlideCountInput(raw);
+                            const parsed = Number(raw);
+                            if (Number.isFinite(parsed) && parsed > 0) {
+                              setSlideCount(Math.min(30, Math.max(5, Math.round(parsed))));
+                            }
+                          }}
+                          onBlur={() => {
+                            const parsed = Number(slideCountInput);
+                            const clamped =
+                              Number.isFinite(parsed) && parsed > 0
+                                ? Math.min(30, Math.max(5, Math.round(parsed)))
+                                : 7;
+                            setSlideCount(clamped);
+                            setSlideCountInput(String(clamped));
+                          }}
+                          className="w-20 min-h-[44px] text-sm font-mono tabular-nums text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-xl px-3 py-2 outline-none"
+                        />
+                        <div className="flex items-center gap-1">
+                          {[7, 10, 15, 20].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => {
+                                setSlideCount(n);
+                                setSlideCountInput(String(n));
+                              }}
+                              className={`min-h-[44px] px-2.5 text-xs font-mono tabular-nums rounded-xl border transition-colors ${
+                                effectiveSlideCount === n
+                                  ? 'bg-red-600 text-white border-red-600'
+                                  : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                              }`}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {isAiCanvasService && (
+                    <>
+                      <label htmlFor="ai-canvas-slides" className="block text-xs font-semibold text-zinc-900">
+                        Slaydlar soni (1–20)
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          id="ai-canvas-slides"
+                          type="number"
+                          min={1}
+                          max={20}
+                          inputMode="numeric"
+                          value={canvasSlideCountInput}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            setCanvasSlideCountInput(raw);
+                            const parsed = Number(raw);
+                            if (Number.isFinite(parsed) && parsed > 0) {
+                              setCanvasSlideCount(Math.min(20, Math.max(1, Math.round(parsed))));
+                            }
+                          }}
+                          onBlur={() => {
+                            const parsed = Number(canvasSlideCountInput);
+                            const clamped =
+                              Number.isFinite(parsed) && parsed > 0
+                                ? Math.min(20, Math.max(1, Math.round(parsed)))
+                                : 3;
+                            setCanvasSlideCount(clamped);
+                            setCanvasSlideCountInput(String(clamped));
+                          }}
+                          className="w-20 min-h-[44px] text-sm font-mono tabular-nums text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-xl px-3 py-2 outline-none"
+                        />
+                        <div className="flex items-center gap-1">
+                          {[1, 3, 5, 10].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              onClick={() => {
+                                setCanvasSlideCount(n);
+                                setCanvasSlideCountInput(String(n));
+                              }}
+                              className={`min-h-[44px] px-2.5 text-xs font-mono tabular-nums rounded-xl border transition-colors ${
+                                effectiveCanvasCount === n
+                                  ? 'bg-red-600 text-white border-red-600'
+                                  : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                              }`}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </>
+                  )}
+
+                  {(isIndependentWork || isCourseWork) && (
+                    <>
+                      <label className="block text-xs font-semibold text-zinc-900">Boblar hajmi</label>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {[2, 3, 4].map((ch) => {
+                          const val = isCourseWork ? courseChapters : academicChapters;
+                          return (
+                            <button
+                              key={ch}
+                              type="button"
+                              onClick={() =>
+                                isCourseWork ? setCourseChapters(ch) : setAcademicChapters(ch)
+                              }
+                              className={`min-h-[44px] py-2 text-xs font-semibold rounded-xl border transition-colors ${
+                                val === ch
+                                  ? 'bg-red-600 text-white border-red-600'
+                                  : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                              }`}
+                            >
+                              {ch} bob
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+
+                  {isEssayArticle && (
+                    <>
+                      <label className="block text-xs font-semibold text-zinc-900">
+                        Maqola / Esse hajmi
+                      </label>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[
+                          { v: 1, label: 'Standart' },
+                          { v: 2, label: 'Kengaytirilgan' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.v}
+                            type="button"
+                            onClick={() => setEssayParts(opt.v)}
+                            className={`min-h-[44px] py-2 text-xs font-semibold rounded-xl border transition-colors ${
+                              essayParts === opt.v
+                                ? 'bg-red-600 text-white border-red-600'
+                                : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+                    </>
+                  )}
+
+                  {isNotebookService && (
+                    <>
+                      <label htmlFor="ai-tasks" className="block text-xs font-semibold text-zinc-900">
+                        Topshiriqlar soni
+                      </label>
+                      <select
+                        id="ai-tasks"
+                        value={taskCount}
+                        onChange={(e) => setTaskCount(Number(e.target.value))}
+                        className="w-full min-h-[44px] text-sm font-mono text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 rounded-xl px-3 py-2 outline-none"
+                      >
+                        {[2, 4, 6, 8].map((n) => (
+                          <option key={n} value={n}>
+                            {n} ta blok ({1 + Math.ceil(n / 2)} sahifa)
+                          </option>
+                        ))}
+                      </select>
+                    </>
+                  )}
+
+                  {selectedService === 'five_block_infographic' && (
+                    <>
+                      <label className="block text-xs font-semibold text-zinc-900">Format</label>
+                      <div className="min-h-[44px] flex items-center text-xs font-mono text-zinc-600 bg-zinc-100 border border-zinc-200 rounded-xl px-3 py-2">
+                        16:9 · 5 blokli poster
+                      </div>
+                    </>
+                  )}
+
+                  {priceRuleHint && (
+                    <div className="text-[11px] text-zinc-500 pt-0.5">{priceRuleHint}</div>
                   )}
                 </div>
               </div>
-            </div>
-          </div>
 
-          {/* 4. ADDITIONAL NOTES */}
-          <div className="space-y-1">
-            <label htmlFor="ai-details" className="block text-[11px] font-medium text-slate-600">
-              Qo'shimcha topshiriq yoki asosiy reja bandlari (ixtiyoriy)
-            </label>
-            <textarea
-              id="ai-details"
-              rows={2}
-              value={details}
-              onChange={(e) => setDetails(e.target.value)}
-              placeholder="Reja bandlari, masala shartlari yoki kerakli faktlarni yozishingiz mumkin..."
-              className="w-full text-xs md:text-sm text-slate-900 bg-slate-50 border border-slate-200 focus:border-red-600 focus:bg-white rounded-xl px-3.5 py-2 outline-none resize-none"
-            />
-          </div>
+              {/* Additional Instructions */}
+              <div className="space-y-1.5">
+                <label htmlFor="ai-details" className="block text-xs font-semibold text-zinc-900">
+                  Qo'shimcha topshiriq yoki reja bandlari (ixtiyoriy)
+                </label>
+                <textarea
+                  id="ai-details"
+                  rows={2}
+                  value={details}
+                  onChange={(e) => setDetails(e.target.value)}
+                  placeholder="Reja bandlari, masala shartlari yoki kerakli faktlarni yozishingiz mumkin..."
+                  className="w-full text-sm text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-xl px-3.5 py-2.5 outline-none resize-none"
+                />
+              </div>
+
+              {/* Collapsible Title / Author Metadata */}
+              <div className="border-t border-zinc-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setShowTitleDetails((prev) => !prev)}
+                  className="w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-zinc-50 hover:bg-zinc-100 border border-zinc-200 text-left transition-colors"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-zinc-900">
+                      Muassasa va muallif ma'lumotlari (ixtiyoriy)
+                    </div>
+                    <div className="text-[11px] text-zinc-500 truncate">
+                      {filledTitleCount > 0
+                        ? `${filledTitleCount} ta maydon to'ldirildi`
+                        : "Titul varag'i uchun — bo'sh qolsa avtomatik to'ldiriladi"}
+                    </div>
+                  </div>
+                  {showTitleDetails ? (
+                    <ChevronUp className="w-4 h-4 text-zinc-500 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-zinc-500 shrink-0" />
+                  )}
+                </button>
+
+                {showTitleDetails && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 pt-3">
+                    <div className="space-y-1">
+                      <label htmlFor="ai-inst" className="block text-[11px] font-medium text-zinc-600">
+                        Ta'lim muassasasi
+                      </label>
+                      <input
+                        id="ai-inst"
+                        type="text"
+                        value={institution}
+                        onChange={(e) => setInstitution(e.target.value)}
+                        placeholder="O'zMU / TATU / SamDU"
+                        className="w-full min-h-[40px] text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ai-faculty" className="block text-[11px] font-medium text-zinc-600">
+                        Fakultet
+                      </label>
+                      <input
+                        id="ai-faculty"
+                        type="text"
+                        value={faculty}
+                        onChange={(e) => setFaculty(e.target.value)}
+                        placeholder="Iqtisodiyot fakulteti"
+                        className="w-full min-h-[40px] text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ai-department" className="block text-[11px] font-medium text-zinc-600">
+                        Kafedra
+                      </label>
+                      <input
+                        id="ai-department"
+                        type="text"
+                        value={department}
+                        onChange={(e) => setDepartment(e.target.value)}
+                        placeholder="Menejment kafedrasi"
+                        className="w-full min-h-[40px] text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ai-subject" className="block text-[11px] font-medium text-zinc-600">
+                        Fan nomi
+                      </label>
+                      <input
+                        id="ai-subject"
+                        type="text"
+                        value={subject}
+                        onChange={(e) => setSubject(e.target.value)}
+                        placeholder="Makroiqtisodiyot"
+                        className="w-full min-h-[40px] text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ai-course" className="block text-[11px] font-medium text-zinc-600">
+                        Kurs
+                      </label>
+                      <input
+                        id="ai-course"
+                        type="text"
+                        value={course}
+                        onChange={(e) => setCourse(e.target.value)}
+                        placeholder="3-kurs"
+                        className="w-full min-h-[40px] text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ai-group" className="block text-[11px] font-medium text-zinc-600">
+                        Guruh
+                      </label>
+                      <input
+                        id="ai-group"
+                        type="text"
+                        value={groupName}
+                        onChange={(e) => setGroupName(e.target.value)}
+                        placeholder="214-22 guruh"
+                        className="w-full min-h-[40px] text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ai-author" className="block text-[11px] font-medium text-zinc-600">
+                        Bajaruvchi (F.I.O.)
+                      </label>
+                      <input
+                        id="ai-author"
+                        type="text"
+                        value={authorName}
+                        onChange={(e) => setAuthorName(e.target.value)}
+                        placeholder="Karimov Sardor"
+                        className="w-full min-h-[40px] text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
+                      />
+                    </div>
+
+                    <div className="space-y-1">
+                      <label htmlFor="ai-teacher" className="block text-[11px] font-medium text-zinc-600">
+                        Ilmiy rahbar / Tekshiruvchi
+                      </label>
+                      <input
+                        id="ai-teacher"
+                        type="text"
+                        value={teacher}
+                        onChange={(e) => setTeacher(e.target.value)}
+                        placeholder="dots. A. Raximov"
+                        className="w-full min-h-[40px] text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-3 py-2 outline-none"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label htmlFor="ai-city" className="block text-[11px] font-medium text-zinc-600">
+                          Shahar
+                        </label>
+                        <input
+                          id="ai-city"
+                          type="text"
+                          value={city}
+                          onChange={(e) => setCity(e.target.value)}
+                          placeholder="Toshkent"
+                          className="w-full min-h-[40px] text-xs text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-2.5 py-2 outline-none"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label htmlFor="ai-year" className="block text-[11px] font-medium text-zinc-600">
+                          {isNotebookService ? 'Daftar №' : "O'quv yili"}
+                        </label>
+                        {isNotebookService ? (
+                          <input
+                            id="ai-year"
+                            type="text"
+                            value={notebookNumber}
+                            onChange={(e) => setNotebookNumber(e.target.value)}
+                            className="w-full min-h-[40px] text-xs font-mono text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-2.5 py-2 outline-none"
+                          />
+                        ) : (
+                          <input
+                            id="ai-year"
+                            type="text"
+                            value={academicYear}
+                            onChange={(e) => setAcademicYear(e.target.value)}
+                            className="w-full min-h-[40px] text-xs font-mono text-zinc-900 bg-zinc-50 border border-zinc-200 focus:border-red-600 focus:bg-white rounded-lg px-2.5 py-2 outline-none"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* STEP 3: Visual Design, 16:9 Photo Background & Generate */}
+          {wizardStep === 3 && (
+            <div className="space-y-4">
+              {isSlideGroup && (
+                <div className="space-y-4">
+                  <div className="space-y-2">
+                    <span className="block text-xs font-semibold text-zinc-900">Slayd andozasi</span>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {AI_SERVICES.filter((s) => s.category === 'slides').map((sub) => {
+                        const active = selectedService === sub.id;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            disabled={isGenerating}
+                            onClick={() => onSelectService(sub.id)}
+                            className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border transition-colors text-left ${
+                              active
+                                ? 'bg-zinc-900 text-white border-zinc-900'
+                                : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                            }`}
+                          >
+                            {sub.shortTitle}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Full 16:9 Background Photo Mode */}
+                  <label className="flex items-start gap-3 p-3.5 rounded-xl border border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100/60 cursor-pointer transition-colors">
+                    <input
+                      type="checkbox"
+                      checked={photoBackgroundMode}
+                      onChange={(e) => {
+                        setPhotoBackgroundMode(e.target.checked);
+                        if (e.target.checked) setIncludeTopicImages(true);
+                      }}
+                      className="mt-0.5 rounded border-zinc-300 text-red-600 focus:ring-red-500"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
+                        <ImageIcon className="w-4 h-4 text-red-600 shrink-0" />
+                        <span>Har bir slaydga to'liq 16:9 mavzu rasmi orqa fon qilinsin</span>
+                      </div>
+                      <p className="text-[11px] text-zinc-500 mt-0.5">
+                        Mavzuga mos real rasmlar butun slayd orqa foniga joylanib, ustiga tiniq o'qiladigan qora-shaffof kartalar qo'yiladi.
+                      </p>
+                    </div>
+                  </label>
+
+                  {isAiCanvasService && !photoBackgroundMode && (
+                    <label className="flex items-center gap-2.5 min-h-[44px] text-xs text-zinc-700 bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={includeTopicImages}
+                        onChange={(e) => setIncludeTopicImages(e.target.checked)}
+                        className="rounded border-zinc-300 text-red-600 focus:ring-red-500"
+                      />
+                      <span>Mavzuga mos real rasmlarni slayd yon blokiga joylashtirish</span>
+                    </label>
+                  )}
+
+                  {/* Theme Colors */}
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
+                        <Palette className="w-3.5 h-3.5 text-red-600" />
+                        <span>Rang palitrasi</span>
+                      </span>
+                      <span className="text-xs text-zinc-500">
+                        {SLIDE_THEMES.find((t) => t.id === designTheme)?.name}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      {SLIDE_THEMES.map((theme) => {
+                        const selected = designTheme === theme.id;
+                        return (
+                          <button
+                            key={theme.id}
+                            type="button"
+                            disabled={isGenerating}
+                            onClick={() => setDesignTheme(theme.id)}
+                            className={`min-h-[44px] flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-all ${
+                              selected
+                                ? 'border-red-600 bg-red-50/50 ring-1 ring-red-500/20'
+                                : 'border-zinc-200 bg-white hover:border-zinc-300'
+                            }`}
+                          >
+                            <span
+                              className="w-5 h-5 rounded-md border border-black/15 shrink-0 flex items-center justify-center"
+                              style={{ backgroundColor: theme.pageBg }}
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full"
+                                style={{ backgroundColor: theme.primaryAccent }}
+                              />
+                            </span>
+                            <span className="text-xs font-medium text-zinc-800 truncate flex-1">
+                              {theme.name}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {isAcademicWordService && (
+                <div className="space-y-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
+                    <Palette className="w-3.5 h-3.5 text-red-600" />
+                    <span>
+                      {isEssayArticle ? 'Maqola / Esse formati' : "Hujjat dizayni (O'zDST standarti)"}
+                    </span>
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {(isEssayArticle ? ESSAY_ARTICLE_STYLES : ACADEMIC_WORK_STYLES).map((st) => {
+                      const currentStyle = isEssayArticle ? essayStyle : academicStyle;
+                      const active = currentStyle === st.id;
+                      return (
+                        <button
+                          key={st.id}
+                          type="button"
+                          disabled={isGenerating}
+                          onClick={() =>
+                            isEssayArticle ? setEssayStyle(st.id) : setAcademicStyle(st.id)
+                          }
+                          className={`min-h-[56px] text-left px-3 py-2.5 rounded-xl border transition-colors ${
+                            active
+                              ? 'border-red-600 bg-red-50/50 text-zinc-900'
+                              : 'border-zinc-200 bg-zinc-50/70 text-zinc-700 hover:bg-zinc-100'
+                          }`}
+                        >
+                          <div className="text-xs font-semibold">{st.label}</div>
+                          <div className="text-[11px] text-zinc-500 truncate">{st.shortDesc}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* AI Tone Selector */}
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-zinc-900">Bayon uslubi</span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {AI_TONE_OPTIONS.map((tone) => {
+                    const active = aiTone === tone.id;
+                    return (
+                      <button
+                        key={tone.id}
+                        type="button"
+                        disabled={isGenerating}
+                        onClick={() => setAiTone(tone.id)}
+                        className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs font-medium text-left transition-colors truncate ${
+                          active
+                            ? 'bg-zinc-900 text-white border-zinc-900'
+                            : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                        }`}
+                      >
+                        {tone.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Clean Confirmation Summary Strip */}
+              <div className="border-t border-zinc-100 pt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="text-zinc-600 min-w-0 truncate">
+                  <span className="font-semibold text-zinc-900">{service.shortTitle}</span>
+                  <span> · {selectedLangOption.label}</span>
+                  <span> · {topic.trim() || 'Mavzu'}</span>
+                </div>
+                <div className="font-mono tabular-nums font-bold text-red-700 shrink-0">
+                  Jami: {formatSom(currentPrice)}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Pipeline Progress Indicator */}
           {isGenerating && (
-            <div className="rounded-xl border border-red-200 bg-red-50/60 p-3 space-y-2">
+            <div className="rounded-xl border border-red-200 bg-red-50/60 p-3.5 space-y-2.5">
               <div className="flex items-center gap-2 text-xs font-semibold text-zinc-900">
-                <Loader2 className="w-4 h-4 animate-spin text-red-600" />
+                <Loader2 className="w-4 h-4 animate-spin text-red-600 shrink-0" />
                 <span>{splitStatusText || 'Hujjat tuzilmasi shakllantirilmoqda...'}</span>
               </div>
-              <div className={`grid grid-cols-1 ${isFourStageJob ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-2 text-xs`}>
+              <div
+                className={`grid grid-cols-1 ${
+                  isFourStageJob ? 'sm:grid-cols-4' : 'sm:grid-cols-3'
+                } gap-2 text-xs`}
+              >
                 {(isFourStageJob
                   ? [
                       { step: 1, label: '1. Titul va reja' },
@@ -1780,7 +2081,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
                   return (
                     <div
                       key={item.step}
-                      className={`px-3 py-1.5 rounded-lg border flex items-center gap-2 ${
+                      className={`px-3 py-2 rounded-lg border flex items-center gap-2 ${
                         done
                           ? 'bg-white border-emerald-200 text-emerald-700'
                           : active
@@ -1818,33 +2119,58 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
             </div>
           )}
 
-          {/* Bottom Submit Bar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-1">
-            <span className="text-xs text-zinc-500">
-              Tayyor natija hujjat muhitida ochiladi va Telegram botga ham yuboriladi.
-            </span>
+          {/* Step Navigation & Primary Submit Bar */}
+          <div className="flex items-center justify-between gap-3 pt-2 border-t border-zinc-100">
+            {wizardStep > 1 ? (
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => goToStep((wizardStep - 1) as 1 | 2)}
+                className="min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 disabled:opacity-50 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Orqaga</span>
+              </button>
+            ) : (
+              <span className="text-xs text-zinc-500 truncate">
+                {service.shortTitle} · {selectedLangOption.label} · {formatSom(currentPrice)}
+              </span>
+            )}
 
-            <button
-              type="submit"
-              disabled={isGenerating}
-              className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 transition-colors flex items-center justify-center gap-2 shrink-0"
-            >
-              {isGenerating ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Tayyorlanmoqda...</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4" />
-                  <span>Yaratish ({formatSom(currentPrice)})</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
+            {wizardStep < 3 ? (
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={() => goToStep((wizardStep + 1) as 2 | 3)}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-zinc-900 hover:bg-zinc-800 disabled:opacity-60 transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0"
+              >
+                <span>Keyingi qadam</span>
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={isGenerating}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+              >
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Tayyorlanmoqda...</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>Yaratish ({formatSom(currentPrice)})</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </form>
       </div>
     </main>
   );
 };
+

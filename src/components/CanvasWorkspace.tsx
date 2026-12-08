@@ -46,6 +46,7 @@ import {
   SlideLayoutPresetId,
 } from '../data/slideThemes';
 import {
+  AiLanguage,
   AiTone,
   CanvasElement,
   CanvasPage,
@@ -299,6 +300,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
   const [aiAssistError, setAiAssistError] = useState<string | null>(null);
   const [aiNewSlidePrompt, setAiNewSlidePrompt] = useState('');
   const [aiAssistTone, setAiAssistTone] = useState<AiTone>('academic');
+  const [aiAssistLang, setAiAssistLang] = useState<AiLanguage>('uz');
 
   const dragRef = useRef<DragState | null>(null);
   const livePagesRef = useRef<CanvasPage[]>(pages);
@@ -694,6 +696,7 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         body: JSON.stringify({
           mode: 'improve_slide',
           action,
+          language: aiAssistLang,
           pageTitle: activePage.title || docTitle || 'Slayd',
           deckTopic: docTitle || activePage.title,
           textItems,
@@ -747,10 +750,12 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
         body: JSON.stringify({
           mode: 'generate_slide',
           prompt: clean,
+          language: aiAssistLang,
           deckTopic: docTitle || activePage.title,
           designTheme: activeThemeId,
           aiTone: aiAssistTone,
           includeTopicImages: true,
+          photoBackgroundMode: true,
         }),
       });
       const payload = await res.json().catch(() => ({}));
@@ -1484,6 +1489,26 @@ export const CanvasWorkspace: React.FC<CanvasWorkspaceProps> = ({
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold text-slate-700">Til:</span>
+            <div className="flex items-center gap-1">
+              {(['uz', 'ru', 'en', 'tr'] as const).map((lng) => (
+                <button
+                  key={lng}
+                  type="button"
+                  onClick={() => setAiAssistLang(lng)}
+                  className={`px-2 py-1 rounded-md text-[10px] font-mono font-semibold border transition-colors ${
+                    aiAssistLang === lng
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {lng.toUpperCase()}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="space-y-1.5">

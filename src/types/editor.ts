@@ -147,6 +147,8 @@ export type SlideDesignTheme =
 
 export type AiTone = 'academic' | 'business' | 'lesson' | 'creative';
 
+export type AiLanguage = 'uz' | 'ru' | 'en' | 'tr';
+
 export type ElementType = 'text' | 'rect' | 'circle' | 'image';
 
 export type TextAlign = 'left' | 'center' | 'right';
@@ -178,6 +180,7 @@ export interface CanvasElement {
   strokeWidth?: number;
   borderRadius?: number;
   shadow?: boolean;
+  opacity?: number;
   // Image properties
   src?: string;
   imageFit?: 'contain' | 'cover';

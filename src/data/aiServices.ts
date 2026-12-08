@@ -40,22 +40,11 @@ export const AI_SERVICES: AiServiceDefinition[] = [
     category: 'slides',
     title: 'Slayd · AI Canvas',
     shortTitle: 'AI Canvas',
-    subtitle: 'Vektor illyustratsiyalar va mavzu rasmlari bilan erkin slayd dizayni',
+    subtitle: 'Mavzu rasmlari va zamonaviy elementlar bilan erkin 16:9 slayd dizayni',
     formatLabel: 'PPTX · 16:9',
     price: 3000,
     targetMode: 'pptx',
     badgeColor: '#DC2626',
-  },
-  {
-    id: 'teacher_lesson_pack',
-    category: 'teacher_pack',
-    title: "O'qituvchi To'plami",
-    shortTitle: "O'qituvchi To'plami",
-    subtitle: "45 daqiqalik dars konspekti/ishlanmasi, dars slaydlari va 5 ta nazorat testi",
-    formatLabel: 'DOCX · PPTX',
-    price: 5000,
-    targetMode: 'word',
-    badgeColor: '#059669',
   },
   {
     id: 'independent_work_word',
@@ -115,7 +104,7 @@ export const AI_SERVICES: AiServiceDefinition[] = [
 ];
 
 export interface PrimaryServiceGroup {
-  id: 'slides' | 'teacher_pack' | 'independent_work' | 'course_work' | 'essay_article';
+  id: 'slides' | 'independent_work' | 'course_work' | 'essay_article';
   title: string;
   subtitle: string;
   formatLabel: string;
@@ -131,14 +120,6 @@ export const PRIMARY_SERVICE_GROUPS: PrimaryServiceGroup[] = [
     formatLabel: 'PPTX · PDF',
     defaultServiceId: 'academic_wave_pptx',
     accentColor: '#DC2626',
-  },
-  {
-    id: 'teacher_pack',
-    title: "O'qituvchi",
-    subtitle: "Konspekt + Slayd + Test",
-    formatLabel: 'DOCX · PPTX',
-    defaultServiceId: 'teacher_lesson_pack',
-    accentColor: '#059669',
   },
   {
     id: 'independent_work',

@@ -122,6 +122,7 @@ type SlideDesignTheme =
   | 'violet_tech';
 
 type AiTone = 'academic' | 'business' | 'lesson' | 'creative';
+type AiLanguage = 'uz' | 'ru' | 'en' | 'tr';
 
 interface WordChapterSummary {
   code?: string;
@@ -159,7 +160,9 @@ interface GenerateRequestBody {
   academicStyle?: string;
   designTheme?: SlideDesignTheme;
   aiTone?: AiTone;
+  language?: AiLanguage;
   includeTopicImages?: boolean;
+  photoBackgroundMode?: boolean;
   splitMode?: 'single' | 'part1' | 'part2' | 'part3' | 'part4' | 'part5' | 'part6';
   splitJobToken?: string;
   part1Count?: number;
@@ -257,23 +260,23 @@ function extractOpenRouterContent(payload: unknown): string {
 
 const COMPACT_SCHEMA_GUIDES: Record<string, string> = {
   slaydcanva_deck:
-    '{"deckTitle":"...","deckSubtitle":"...","institution":"...","direction":"...","footerTopic":"...","topicImageQueries":["english concrete visual query 1","english concrete visual query 2"],"planItems":[{"tag":"01","title":"..."}],"slides":[{"tag":"01-BO\'LIM","title":"...","subtitle":"","imageKeyword":"english concrete photo query","layout":"split_image_right|split_image_left|three_columns|timeline|table|grid_2x2|steps|case_analysis|schedule|highlight_note","blocks":[{"heading":"...","body":"...","badge":""}],"tableHeaders":[],"tableRows":[],"footerCallout":""}],"references":["..."]}',
+    '{"deckTitle":"...","deckSubtitle":"...","institution":"...","direction":"...","footerTopic":"...","topicImageQueries":["english concrete visual query 1","english concrete visual query 2","english concrete visual query 3"],"planItems":[{"tag":"01","title":"..."}],"slides":[{"tag":"01","title":"...","subtitle":"","imageKeyword":"english concrete photo query","layout":"split_image_right|split_image_left|three_columns|timeline|table|grid_2x2|steps|case_analysis|schedule|highlight_note","blocks":[{"heading":"...","body":"...","badge":""}],"tableHeaders":[],"tableRows":[],"footerCallout":""}],"references":["..."]}',
   slaydcanva_deck_part2:
-    '{"slides":[{"tag":"10-BO\'LIM","title":"...","subtitle":"","imageKeyword":"english concrete photo query","layout":"three_columns|timeline|table|grid_2x2|steps|case_analysis|schedule|highlight_note|split_image_right|split_image_left","blocks":[{"heading":"...","body":"...","badge":""}],"tableHeaders":[],"tableRows":[],"footerCallout":""}],"references":["..."]}',
+    '{"slides":[{"tag":"10","title":"...","subtitle":"","imageKeyword":"english concrete photo query","layout":"three_columns|timeline|table|grid_2x2|steps|case_analysis|schedule|highlight_note|split_image_right|split_image_left","blocks":[{"heading":"...","body":"...","badge":""}],"tableHeaders":[],"tableRows":[],"footerCallout":""}],"references":["..."]}',
   slaydcanva_notebook:
-    '{"coverTitle":"...","coverSubtitle":"...","sectionTitle":"...","tasks":[{"sectionLabel":"A. Asosiy qism","title":"...","lines":["qator 1","qator 2"]}]}',
+    '{"coverTitle":"...","coverSubtitle":"...","sectionTitle":"...","tasks":[{"sectionLabel":"A. Section","title":"...","lines":["line 1","line 2"]}]}',
   slaydcanva_infographic:
     '{"mainTitle":"...","subTitle":"...","iconTheme":"science|medicine|education|tech|business","blocks":[{"number":1,"title":"...","bullets":[{"lead":"...","text":"..."}],"calloutLabels":["..."]}]}',
   slaydcanva_canvas_design:
-    '{"deckTitle":"...","topicImageQueries":["english photo query 1","english photo query 2"],"slides":[{"title":"...","background":"#FFFFFF","primaryColor":"#1D4ED8","accentColor":"#DC2626","svgArtwork":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" width=\\"960\\" height=\\"540\\" viewBox=\\"0 0 960 540\\">...</svg>","photoSlot":{"enabled":true,"x":550,"y":110,"width":356,"height":268,"borderRadius":16},"elements":[{"type":"rect|circle|text","x":56,"y":64,"width":450,"height":72,"text":"...","fontSize":32,"fontWeight":"bold","textAlign":"left","color":"#0F172A","fill":"#F8FAFC","stroke":"transparent","borderRadius":12,"shadow":true}]}]}',
+    '{"deckTitle":"...","topicImageQueries":["english photo query 1","english photo query 2","english photo query 3"],"slides":[{"title":"...","background":"#0F172A","primaryColor":"#38BDF8","accentColor":"#F59E0B","svgArtwork":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" width=\\"960\\" height=\\"540\\" viewBox=\\"0 0 960 540\\">...</svg>","photoSlot":{"enabled":true,"x":550,"y":110,"width":356,"height":268,"borderRadius":16},"elements":[{"type":"rect|circle|text","x":56,"y":64,"width":450,"height":72,"text":"...","fontSize":32,"fontWeight":"bold","textAlign":"left","color":"#FFFFFF","fill":"rgba(15,23,42,0.78)","stroke":"transparent","borderRadius":12,"shadow":true}]}]}',
   slaydcanva_academic_doc:
-    '{"docKind":"independent_work|course_work|essay_article","title":"...","subtitle":"...","ministryHeader":"O\'ZBEKISTON RESPUBLIKASI OLIY TA\'LIM, FAN VA INNOVATSIYALAR VAZIRLIGI","abstract":"...","keywords":["..."],"planOutline":[{"code":"1-bob.","title":"..."}],"introduction":{"relevance":"...","priorResearch":"...","goal":"...","tasks":["..."],"object":"...","subjectMatter":"...","methods":"..."},"chapters":[{"code":"I BOB","title":"...","sections":[{"code":"1.1","title":"...","paragraphs":["...","..."]}]}],"comparisonTable":{"caption":"1-jadval. ...","headers":["...","...","..."],"rows":[["...","...","..."]]},"conclusion":["..."],"references":["..."]}',
+    '{"docKind":"independent_work|course_work|essay_article","title":"...","subtitle":"...","ministryHeader":"...","abstract":"...","keywords":["..."],"imageQueries":["english photo query 1","english photo query 2"],"planOutline":[{"code":"I","title":"..."}],"introduction":{"relevance":"...","priorResearch":"...","goal":"...","tasks":["..."],"object":"...","subjectMatter":"...","methods":"..."},"chapters":[{"code":"I","title":"...","sections":[{"code":"1.1","title":"...","paragraphs":["...","..."]}]}],"comparisonTable":{"caption":"...","headers":["...","...","..."],"rows":[["...","...","..."]]},"conclusion":["..."],"references":["..."]}',
   slaydcanva_academic_chunk1:
-    '{"docKind":"independent_work|course_work|essay_article","title":"...","subtitle":"...","ministryHeader":"O\'ZBEKISTON RESPUBLIKASI OLIY TA\'LIM, FAN VA INNOVATSIYALAR VAZIRLIGI","abstract":"...","keywords":["..."],"planOutline":[{"code":"I BOB","title":"..."},{"code":"1.1","title":"..."}],"introduction":{"relevance":"...","priorResearch":"...","goal":"...","tasks":["..."],"object":"...","subjectMatter":"...","methods":"..."}}',
+    '{"docKind":"independent_work|course_work|essay_article","title":"...","subtitle":"...","ministryHeader":"...","abstract":"...","keywords":["..."],"imageQueries":["english photo query 1","english photo query 2"],"planOutline":[{"code":"I","title":"..."},{"code":"1.1","title":"..."}],"introduction":{"relevance":"...","priorResearch":"...","goal":"...","tasks":["..."],"object":"...","subjectMatter":"...","methods":"..."}}',
   slaydcanva_academic_chunk_chapters:
-    '{"chapters":[{"code":"I BOB","title":"...","sections":[{"code":"1.1","title":"...","paragraphs":["...","...","..."]}]}]}',
+    '{"chapters":[{"code":"I","title":"...","sections":[{"code":"1.1","title":"...","paragraphs":["...","...","..."]}]}]}',
   slaydcanva_academic_chunk4:
-    '{"comparisonTable":{"caption":"1-jadval. ...","headers":["...","...","..."],"rows":[["...","...","..."]]},"conclusion":["...","...","...","..."],"references":["..."]}',
+    '{"comparisonTable":{"caption":"...","headers":["...","...","..."],"rows":[["...","...","..."]]},"conclusion":["...","...","...","..."],"references":["..."]}',
 };
 
 async function readSseContent(
@@ -445,11 +448,11 @@ async function generateViaOpenRouter(
   const jsonPromptMessages = [
     {
       role: 'system',
-      content: `${params.systemInstruction} Faqat yaroqli JSON obyekt qaytar (izohsiz va markdown belgilarsiz).`,
+      content: `${params.systemInstruction} Return ONLY a valid JSON object without commentary or markdown fences.`,
     },
     {
       role: 'user',
-      content: `${params.prompt}\n\nJSON namunasi (barcha maydonlarni to'ldir):\n${compactGuide}`,
+      content: `${params.prompt}\n\nJSON schema guide (fill all fields accurately in the target output language):\n${compactGuide}`,
     },
   ];
 
@@ -926,10 +929,10 @@ function formatMandatorySubMessage(
     .map((ch, idx) => `${idx + 1}) <b>${escapeTgHtml(ch.title)}</b>`)
     .join('\n');
   return (
-    `📢 <b>Majburiy obuna talab qilinadi</b>\n\n` +
-    `Bot va SlaydCanva AI xizmatlaridan foydalanish uchun quyidagi rasmiy kanallarga obuna bo'ling:\n\n` +
+    `📢 <b>Davom etish uchun kanalimizga obuna bo'ling</b>\n\n` +
+    `Botdan bepul va to'liq foydalanish uchun quyidagi rasmiy kanalga qo'shiling:\n\n` +
     `${list}\n\n` +
-    `Obuna bo'lgach pastdagi <b>«✅ Obunani tekshirish»</b> tugmasini bosing.`
+    `✅ Qo'shilib bo'lgach, pastdagi <b>«Obunani tekshirish»</b> tugmasini bosing.`
   );
 }
 
@@ -956,11 +959,11 @@ async function runSingleBackupAiProvider(
   const messages = [
     {
       role: 'system',
-      content: `${params.systemInstruction} Faqat yaroqli JSON obyekt qaytar (izohsiz va markdown belgilarsiz).`,
+      content: `${params.systemInstruction} Return ONLY a valid JSON object without commentary or markdown fences.`,
     },
     {
       role: 'user',
-      content: `${params.prompt}\n\nJSON namunasi (barcha maydonlarni to'ldir):\n${compactGuide}`,
+      content: `${params.prompt}\n\nJSON schema guide (fill all fields accurately in the target output language):\n${compactGuide}`,
     },
   ];
   const endpoint =
@@ -1038,7 +1041,246 @@ async function generateStructuredJson(params: {
   throw new Error('AI_API_KEY_MISSING');
 }
 
-function getAiToneGuidance(tone?: AiTone): { label: string; promptRule: string; systemRole: string } {
+function normalizeAiLanguage(raw: unknown): AiLanguage {
+  if (raw === 'ru' || raw === 'en' || raw === 'tr' || raw === 'uz') {
+    return raw;
+  }
+  return 'uz';
+}
+
+interface AiLanguageConfig {
+  code: AiLanguage;
+  name: string;
+  strictRule: string;
+  systemLanguageLock: string;
+  defaultInstitution: string;
+  defaultSubject: string;
+  defaultMinistry: string;
+  defaultDetailsSlide: string;
+  defaultDetailsWord: string;
+  defaultDetailsNotebook: string;
+  defaultDetailsInfo: string;
+  defaultStyleHint: string;
+  chapterWord: string;
+  partWord: string;
+  tablePrefix: string;
+  sectionTag: (num: number) => string;
+  defaultSectionTitle: (num: number) => string;
+  defaultDesignTitle: (num: number) => string;
+  stageInterim: string;
+  stageFinal: string;
+}
+
+function getAiLanguageConfig(lang: AiLanguage): AiLanguageConfig {
+  switch (lang) {
+    case 'ru':
+      return {
+        code: 'ru',
+        name: 'Русский язык',
+        strictRule:
+          'ЯЗЫК ВЫВОДА — ТОЛЬКО РУССКИЙ ЯЗЫК (кириллица). Пиши грамотно, научно, без канцеляризмов и без смешения с узбекским, английским или турецким языками (за исключением поля topicImageQueries / imageQueries / imageKeyword, которые ОБЯЗАТЕЛЬНО пишутся на английском). Соблюдай строгие нормы русской орфографии и пунктуации.',
+        systemLanguageLock:
+          'Write EVERY text field exclusively in clean, grammatically accurate Russian (Cyrillic). Keep topicImageQueries, imageQueries, and imageKeyword strictly in concrete photographic English.',
+        defaultInstitution: 'Высшее учебное заведение',
+        defaultSubject: 'Профильная дисциплина',
+        defaultMinistry: 'МИНИСТЕРСТВО ВЫСШЕГО ОБРАЗОВАНИЯ, НАУКИ И ИННОВАЦИЙ',
+        defaultDetailsSlide: 'Создай содержательную, глубокую и хорошо структурированную презентацию по теме',
+        defaultDetailsWord: 'Подготовь глубокую академическую работу в соответствии со стандартами оформления',
+        defaultDetailsNotebook: 'Подготовь чёткие задачи и пошаговые решения для тетради',
+        defaultDetailsInfo: 'Подготовь 5-блочную инфографику с ёмкими и точными фактами',
+        defaultStyleHint: 'Современный редакционный дизайн, чёткая типографическая иерархия и высокий контраст',
+        chapterWord: 'ГЛАВА',
+        partWord: 'РАЗДЕЛ',
+        tablePrefix: 'Таблица 1.',
+        sectionTag: (num) => `РАЗДЕЛ ${String(num).padStart(2, '0')}`,
+        defaultSectionTitle: (num) => `Раздел ${num}`,
+        defaultDesignTitle: (num) => `Слайд ${num}`,
+        stageInterim: 'ПРОМЕЖУТОЧНАЯ ЧАСТЬ',
+        stageFinal: 'ЗАКЛЮЧИТЕЛЬНАЯ ЧАСТЬ',
+      };
+    case 'en':
+      return {
+        code: 'en',
+        name: 'English',
+        strictRule:
+          'OUTPUT LANGUAGE: STANDARD ACADEMIC / PROFESSIONAL ENGLISH ONLY. Write natural, error-free, publication-grade English with crisp grammar and spelling. Keep topicImageQueries, imageQueries, and imageKeyword strictly in concrete photographic English nouns.',
+        systemLanguageLock:
+          'Write EVERY text field exclusively in clean, publication-grade English. Keep topicImageQueries, imageQueries, and imageKeyword strictly in concrete photographic English.',
+        defaultInstitution: 'University / Academic Institution',
+        defaultSubject: 'Core Subject',
+        defaultMinistry: 'MINISTRY OF HIGHER EDUCATION, SCIENCE AND INNOVATION',
+        defaultDetailsSlide: 'Create a rich, evidence-based, well-structured presentation on the topic',
+        defaultDetailsWord: 'Prepare a rigorous, well-structured academic paper meeting university standards',
+        defaultDetailsNotebook: 'Write clear step-by-step problems, code, or analytical exercises',
+        defaultDetailsInfo: 'Create a 5-block visual infographic with concise, high-impact insights',
+        defaultStyleHint: 'Modern editorial layout, bold typographic hierarchy, and clean visual balance',
+        chapterWord: 'CHAPTER',
+        partWord: 'PART',
+        tablePrefix: 'Table 1.',
+        sectionTag: (num) => `SECTION ${String(num).padStart(2, '0')}`,
+        defaultSectionTitle: (num) => `Section ${num}`,
+        defaultDesignTitle: (num) => `Slide ${num}`,
+        stageInterim: 'CONTINUATION PART',
+        stageFinal: 'FINAL PART',
+      };
+    case 'tr':
+      return {
+        code: 'tr',
+        name: 'Türkçe',
+        strictRule:
+          'ÇIKTI DİLİ: SADECE TÜRKÇE. Doğru Türkçe imla ve noktalama kurallarına (ç, ğ, ı, İ, ö, ş, ü harfleri dahil) eksiksiz uy; akıcı, akademik ve anlaşılır cümleler kur. Sadece topicImageQueries, imageQueries ve imageKeyword alanlarını somut İngilizce fotoğraf arama terimleriyle yaz.',
+        systemLanguageLock:
+          'Write EVERY text field exclusively in clean, natural, orthographically accurate Turkish (including ç, ğ, ı, İ, ö, ş, ü). Keep topicImageQueries, imageQueries, and imageKeyword strictly in concrete photographic English.',
+        defaultInstitution: 'Yükseköğretim Kurumu',
+        defaultSubject: 'Ana Ders / Alan',
+        defaultMinistry: 'YÜKSEKÖĞRETİM, BİLİM VE İNOVASYON BAKANLIĞI',
+        defaultDetailsSlide: 'Konuyu derinlemesine ele alan, verilerle desteklenmiş profesyonel bir sunum hazırla',
+        defaultDetailsWord: 'Üniversite standartlarına uygun, kapsamlı ve özgün bir akademik çalışma hazırla',
+        defaultDetailsNotebook: 'Defter formatına uygun adım adım çözümlü görevler ve örnekler hazırla',
+        defaultDetailsInfo: 'Net ve akılda kalıcı verilerden oluşan 5 bloklu infografik hazırla',
+        defaultStyleHint: 'Modern editoryal tasarım, güçlü tipografik hiyerarşi ve yüksek kontrast',
+        chapterWord: 'BÖLÜM',
+        partWord: 'KISIM',
+        tablePrefix: 'Tablo 1.',
+        sectionTag: (num) => `BÖLÜM ${String(num).padStart(2, '0')}`,
+        defaultSectionTitle: (num) => `Bölüm ${num}`,
+        defaultDesignTitle: (num) => `Slayt ${num}`,
+        stageInterim: 'ARA BÖLÜM',
+        stageFinal: 'SONUÇ BÖLÜMÜ',
+      };
+    case 'uz':
+    default:
+      return {
+        code: 'uz',
+        name: "O'zbek tili (lotin yozuvi)",
+        strictRule:
+          "CHIQISH TILI: FAQAT ADABIY O'ZBEK TILI (LOTIN YOZUVI). Imloviy toza yoz: o', g', sh, ch harf birikmalarini to'g'ri qo'lla, so'zlarni buzib yozma, ruscha/inglizcha aralash so'zlarsiz ravon va xatosiz ilmiy-adabiy jumlalar tuz. Faqat topicImageQueries, imageQueries va imageKeyword maydonlarini aniq inglizcha fotosurat qidiruv so'zlarida yoz.",
+        systemLanguageLock:
+          "Write EVERY text field exclusively in clean, orthographically accurate Literary Uzbek (Latin script: o', g', sh, ch). Never mix Uzbek with random Russian/English words except established scientific terms. Keep topicImageQueries, imageQueries, and imageKeyword strictly in concrete photographic English.",
+        defaultInstitution: "Oliy ta'lim muassasasi",
+        defaultSubject: 'Asosiy fan',
+        defaultMinistry: "O'ZBEKISTON RESPUBLIKASI OLIY TA'LIM, FAN VA INNOVATSIYALAR VAZIRLIGI",
+        defaultDetailsSlide: "To'liq, dalillarga asoslangan va tizimli taqdimot tayyorla",
+        defaultDetailsWord: "O'zbekiston OTM akademik standartlariga mos chuqur tahliliy ish tayyorla",
+        defaultDetailsNotebook: "Aniq masalalar va ularning bosqichma-bosqich yechimlarini daftar uslubida yoz",
+        defaultDetailsInfo: "5 ta aniq blokdan iborat tushunarli va faktlarga boy infografika tayyorla",
+        defaultStyleHint: "Zamonaviy tahririy (editorial) dizayn, kuchli tipografik ierarxiya va yuqori kontrast",
+        chapterWord: 'BOB',
+        partWord: 'QISM',
+        tablePrefix: '1-jadval.',
+        sectionTag: (num) => `${String(num).padStart(2, '0')}-BO'LIM`,
+        defaultSectionTitle: (num) => `${num}-bo'lim`,
+        defaultDesignTitle: (num) => `Dizayn ${num}`,
+        stageInterim: 'ORALIQ QISM DAVOMI',
+        stageFinal: 'YAKUNIY QISM DAVOMI',
+      };
+  }
+}
+
+function getAiToneGuidance(
+  tone?: AiTone,
+  lang: AiLanguage = 'uz'
+): { label: string; promptRule: string; systemRole: string } {
+  if (lang === 'ru') {
+    switch (tone) {
+      case 'business':
+        return {
+          label: 'Бизнес / Executive Pitch',
+          systemRole: 'Вы стратегический бизнес-консультант и архитектор презентаций уровня McKinsey/BCG.',
+          promptRule:
+            'СТИЛЬ: Бизнес и управление. Каждый заголовок должен формулировать чёткий вывод и результат (например: «Автоматизация снижает издержки на 32%»). Приводите конкретные KPI, показатели рынка, ROI и практические решения.',
+        };
+      case 'lesson':
+        return {
+          label: 'Учебный / Методический',
+          systemRole: 'Вы опытный педагог-методист и дизайнер современных образовательных материалов.',
+          promptRule:
+            'СТИЛЬ: Педагогический. Объясняйте сложные термины простым языком с жизненными примерами, пошаговыми правилами, сравнительными таблицами и понятными выводами.',
+        };
+      case 'creative':
+        return {
+          label: 'Креативный / Storytelling',
+          systemRole: 'Вы автор выступлений уровня TED и визуальный сторителлер.',
+          promptRule:
+            'СТИЛЬ: Увлекательный сторителлинг. Начинайте с яркого факта или вопроса, используйте лаконичные заголовки, контрастные идеи и запоминающиеся тезисы.',
+        };
+      case 'academic':
+      default:
+        return {
+          label: 'Академический / Научный',
+          systemRole: 'Вы профессор, научный редактор и эксперт по академическим публикациям.',
+          promptRule:
+            'СТИЛЬ: Строгий академический. Используйте точную терминологию, исторические даты, статистику, ссылки на исследователей, методологический анализ и достоверные научные источники.',
+        };
+    }
+  }
+  if (lang === 'en') {
+    switch (tone) {
+      case 'business':
+        return {
+          label: 'Business / Executive Pitch',
+          systemRole: 'You are a McKinsey/BCG-caliber strategy consultant and presentation architect.',
+          promptRule:
+            'STYLE: Executive Business Pitch. Write action-title headings that state a clear conclusion (e.g., "Automation cuts operating costs by 32%"). Include concrete KPIs, market benchmarks, ROI metrics, and strategic decisions.',
+        };
+      case 'lesson':
+        return {
+          label: 'Pedagogical / Lesson',
+          systemRole: 'You are a master educator, curriculum designer, and instructional strategist.',
+          promptRule:
+            'STYLE: Clear Pedagogical Lesson. Break down complex concepts with plain explanations, concrete real-world examples, step-by-step rules, comparisons, and memorable takeaways.',
+        };
+      case 'creative':
+        return {
+          label: 'Creative / Editorial Storytelling',
+          systemRole: 'You are a TED-caliber editorial writer and visual storyteller.',
+          promptRule:
+            'STYLE: Compelling Editorial Storytelling. Open with a surprising fact or hook, use crisp headlines, vivid contrasts, and memorable closing insights.',
+        };
+      case 'academic':
+      default:
+        return {
+          label: 'Academic / Scientific Research',
+          systemRole: 'You are a senior university professor, peer-review editor, and research scholar.',
+          promptRule:
+            'STYLE: Rigorous Academic Research. Use precise scholarly terminology, verified historical dates, empirical evidence, cited scholars, methodological rigor, and credible academic references.',
+        };
+    }
+  }
+  if (lang === 'tr') {
+    switch (tone) {
+      case 'business':
+        return {
+          label: 'İş / Yönetici Sunumu',
+          systemRole: 'Siz McKinsey/BCG seviyesinde stratejik yönetim danışmanı ve sunum mimarısınız.',
+          promptRule:
+            'ÜSLUP: İş ve Yönetici Sunumu. Her başlık net bir sonuç ve çıkarım belirtsin (örneğin: "Otomasyon maliyetleri %32 azaltır"). Somut KPI metrikleri, pazar verileri, yatırım getirisi ve uygulanabilir kararlar sun.',
+        };
+      case 'lesson':
+        return {
+          label: 'Eğitici / Ders Anlatımı',
+          systemRole: 'Siz deneyimli bir eğitim metodolojisi uzmanı ve modern ders tasarımcısısınız.',
+          promptRule:
+            'ÜSLUP: Anlaşılır Pedagojik Anlatım. Karmaşık kavramları sade açıklamalar ve günlük yaşamdan örneklerle açıkla; adım adım kurallar, karşılaştırmalı tablolar ve akılda kalıcı özetler oluştur.',
+        };
+      case 'creative':
+        return {
+          label: 'Yaratıcı / Hikâyeleştirme',
+          systemRole: 'Siz TED düzeyinde editoryal sunum yazarı ve görsel hikâye anlatıcısısınız.',
+          promptRule:
+            'ÜSLUP: Etkileyici Görsel Hikâye Anlatımı. Çarpıcı bir soru veya gerçekle başla; kısa, vurucu başlıklar, güçlü karşıtlıklar ve akılda kalıcı çıkarımlar kullan.',
+        };
+      case 'academic':
+      default:
+        return {
+          label: 'Akademik / Bilimsel Araştırma',
+          systemRole: 'Siz kıdemli bir akademisyen, bilimsel editör ve araştırma uzmanısınız.',
+          promptRule:
+            'ÜSLUP: Akademik ve Bilimsel. Kesin bilimsel terimler, tarihsel veriler, istatistiksel kanıtlar, araştırmacı görüşleri, metodolojik analiz ve gerçek akademik kaynaklar sun.',
+        };
+    }
+  }
+
   switch (tone) {
     case 'business':
       return {
@@ -1555,7 +1797,7 @@ async function translateTopicToEnglishQueries(topic: string): Promise<string[]> 
   try {
     const out = (await generateStructuredJson({
       schemaName: 'topic_queries',
-      prompt: `Mavzu: "${topic}". Ushbu mavzu uchun Wikipedia va Wikimedia Commons'dan haqiqiy, chiroyli mavzuga mos fotosuratlar topish uchun ingliz tilida 3 ta aniq qidiruv iborasini JSON {"queries":["...","...","..."]} shaklida yoz.`,
+      prompt: `Topic (may be in Uzbek, Russian, English, or Turkish): "${topic}". Generate 3 concrete, vivid English photographic search queries to find authentic high-resolution landscape photos on Wikipedia/Wikimedia Commons matching this subject. Return JSON {"queries":["...","...","..."]}.`,
       systemInstruction: 'Return only valid JSON: {"queries":["..."]}. Use concrete photographic English nouns.',
       responseSchema: {
         type: Type.OBJECT,
@@ -1576,11 +1818,13 @@ async function translateTopicToEnglishQueries(topic: string): Promise<string[]> 
 async function searchRealTopicImages(
   topic: string,
   keywords: string[] = [],
-  limit = 3
+  limit = 6
 ): Promise<string[]> {
-  const targetCount = Math.min(3, Math.max(1, limit));
+  const targetCount = Math.min(10, Math.max(1, limit));
   const cleanKeywords = keywords.map((k) => k.trim()).filter(Boolean);
-  const queries = Array.from(new Set([...cleanKeywords, topic.trim()].filter(Boolean))).slice(0, 4);
+  const queries = Array.from(new Set([...cleanKeywords, topic.trim()].filter(Boolean))).slice(0, 6);
+  const startedAt = Date.now();
+  const MAX_SEARCH_MS = 7500;
 
   const candidates: PhotoCandidate[] = [];
   const seenKeys = new Set<string>();
@@ -1738,20 +1982,22 @@ async function searchRealTopicImages(
   };
 
   for (let i = 0; i < queries.length && candidates.length < targetCount * 3; i++) {
+    if (Date.now() - startedAt > MAX_SEARCH_MS - 2200) break;
     const q = queries[i];
     if (i === 0) {
       await Promise.allSettled([fetchEnWiki(q), fetchCommons(q), fetchOpenverse(q)]);
     } else {
-      await new Promise((r) => setTimeout(r, 150));
-      await Promise.allSettled([fetchEnWiki(q), fetchUzWiki(q)]);
+      await Promise.allSettled([fetchEnWiki(q), fetchCommons(q), fetchUzWiki(q)]);
     }
   }
 
   candidates.sort((a, b) => b.score - a.score);
 
   const selectedDataUris: string[] = [];
-  for (let i = 0; i < Math.min(candidates.length, 9) && selectedDataUris.length < targetCount; i += 3) {
-    const batch = candidates.slice(i, i + 3);
+  const maxTryCandidates = Math.min(candidates.length, Math.max(12, targetCount * 2));
+  for (let i = 0; i < maxTryCandidates && selectedDataUris.length < targetCount; i += 4) {
+    if (Date.now() - startedAt > MAX_SEARCH_MS) break;
+    const batch = candidates.slice(i, i + 4);
     const results = await Promise.all(batch.map((c) => fetchImageAsDataUri(c.url)));
     for (const uri of results) {
       if (uri && selectedDataUris.length < targetCount) {
@@ -1892,11 +2138,15 @@ function normalizeReferenceList(refs: unknown): string[] {
   return refs.map((r) => coercePlainText(r).trim()).filter(Boolean);
 }
 
-function sanitizeSlideItems(slides: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+function sanitizeSlideItems(
+  slides: Array<Record<string, unknown>>,
+  lang: AiLanguage = 'uz'
+): Array<Record<string, unknown>> {
+  const loc = getAiLanguageConfig(lang);
   return slides.map((s, idx) => ({
     ...s,
-    tag: coercePlainText(s.tag, `${String(idx + 1).padStart(2, '0')}-BO'LIM`),
-    title: coercePlainText(s.title, `Bo'lim ${idx + 1}`),
+    tag: coercePlainText(s.tag, loc.sectionTag(idx + 1)),
+    title: coercePlainText(s.title, loc.defaultSectionTitle(idx + 1)),
     subtitle: s.subtitle ? coercePlainText(s.subtitle) : '',
     footerCallout: s.footerCallout ? coercePlainText(s.footerCallout) : '',
     blocks: Array.isArray(s.blocks)
@@ -1917,11 +2167,31 @@ function sanitizeSlideItems(slides: Array<Record<string, unknown>>): Array<Recor
   }));
 }
 
+function isLightCanvasHex(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 >= 155;
+}
+
+function isDarkTextCanvasHex(hex: string): boolean {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return true;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 < 120;
+}
+
 function normalizeAiCanvasPages(
   rawData: Record<string, unknown>,
   realPhotos: string[],
   includePhotos: boolean,
-  pendingPhotoSlots = 0
+  pendingPhotoSlots = 0,
+  photoBackgroundMode = true,
+  lang: AiLanguage = 'uz'
 ): Array<{
   id: string;
   title: string;
@@ -1932,21 +2202,52 @@ function normalizeAiCanvasPages(
   const rawSlides = Array.isArray(rawData.slides)
     ? (rawData.slides as Array<Record<string, unknown>>)
     : [];
+  const loc = getAiLanguageConfig(lang);
+  const useFullPhotoBackdrop = Boolean(
+    photoBackgroundMode && includePhotos && (realPhotos.length > 0 || pendingPhotoSlots > 0)
+  );
 
   let photoCursor = 0;
   let pendingCursor = 0;
 
   return rawSlides.slice(0, 20).map((slide, sIdx) => {
-    const bg = isValidHex(slide.background, '#FFFFFF');
-    const primary = isValidHex(slide.primaryColor, '#1D4ED8');
-    const accent = isValidHex(slide.accentColor, '#DC2626');
-    const backgroundImage = sanitizeCanvasSvg(slide.svgArtwork, bg, primary, accent);
+    const bg = isValidHex(slide.background, '#0F172A');
+    const primary = isValidHex(slide.primaryColor, '#38BDF8');
+    const accent = isValidHex(slide.accentColor, '#F59E0B');
+    let slideBackdropPhoto: string | null = null;
+    if (useFullPhotoBackdrop) {
+      if (realPhotos.length > 0) {
+        slideBackdropPhoto = realPhotos[sIdx % realPhotos.length];
+      } else if (pendingPhotoSlots > 0) {
+        slideBackdropPhoto = `__PENDING_PHOTO_${sIdx % Math.max(1, pendingPhotoSlots)}__`;
+      }
+    }
+
+    const backgroundImage = slideBackdropPhoto
+      ? slideBackdropPhoto
+      : sanitizeCanvasSvg(slide.svgArtwork, bg, primary, accent);
 
     const rawElements = Array.isArray(slide.elements)
       ? (slide.elements as Array<Record<string, unknown>>)
       : [];
 
     const normalizedElements: Array<Record<string, unknown>> = [];
+
+    if (slideBackdropPhoto) {
+      normalizedElements.push({
+        id: makeElementId('ai_scrim', sIdx),
+        type: 'rect',
+        x: 0,
+        y: 0,
+        width: 960,
+        height: 540,
+        fill: 'rgba(8, 13, 28, 0.72)',
+        stroke: 'transparent',
+        strokeWidth: 0,
+        borderRadius: 0,
+        shadow: false,
+      });
+    }
 
     rawElements.slice(0, 28).forEach((el, eIdx) => {
       const elType = el.type === 'rect' || el.type === 'circle' || el.type === 'text' ? el.type : null;
@@ -1961,6 +2262,13 @@ function normalizeAiCanvasPages(
         const txt = typeof el.text === 'string' ? el.text.trim() : '';
         if (!txt) return;
         const fontSize = Math.max(11, Math.min(46, Math.round(Number(el.fontSize) || 16)));
+        const rawColor = isValidHex(el.color, '#0F172A');
+        const resolvedColor =
+          slideBackdropPhoto && isDarkTextCanvasHex(rawColor)
+            ? fontSize >= 22 || el.fontWeight === 'bold'
+              ? '#FFFFFF'
+              : '#E2E8F0'
+            : rawColor;
         normalizedElements.push({
           id: makeElementId('ai_txt', sIdx * 100 + eIdx),
           type: 'text',
@@ -1976,10 +2284,21 @@ function normalizeAiCanvasPages(
           textDecoration: 'none',
           textAlign:
             el.textAlign === 'center' || el.textAlign === 'right' ? el.textAlign : 'left',
-          color: isValidHex(el.color, '#0F172A'),
+          color: resolvedColor,
           lineHeight: 1.3,
         });
       } else {
+        const rawFill = el.fill === 'transparent' ? 'transparent' : isValidHex(el.fill, '#F8FAFC');
+        const resolvedFill =
+          slideBackdropPhoto && rawFill !== 'transparent' && isLightCanvasHex(rawFill)
+            ? 'rgba(15, 23, 42, 0.78)'
+            : rawFill;
+        const resolvedStroke = slideBackdropPhoto
+          ? 'rgba(255, 255, 255, 0.16)'
+          : el.stroke === 'transparent'
+            ? 'transparent'
+            : isValidHex(el.stroke, 'transparent');
+
         normalizedElements.push({
           id: makeElementId(`ai_${elType}`, sIdx * 100 + eIdx),
           type: elType,
@@ -1987,9 +2306,9 @@ function normalizeAiCanvasPages(
           y,
           width,
           height,
-          fill: el.fill === 'transparent' ? 'transparent' : isValidHex(el.fill, '#F8FAFC'),
-          stroke: el.stroke === 'transparent' ? 'transparent' : isValidHex(el.stroke, 'transparent'),
-          strokeWidth: el.stroke && el.stroke !== 'transparent' ? 1 : 0,
+          fill: resolvedFill,
+          stroke: resolvedStroke,
+          strokeWidth: resolvedStroke !== 'transparent' ? 1 : 0,
           borderRadius: elType === 'rect' ? Math.max(0, Math.min(32, Math.round(Number(el.borderRadius) || 10))) : 0,
           shadow: Boolean(el.shadow),
         });
@@ -1998,7 +2317,7 @@ function normalizeAiCanvasPages(
 
     const slot = slide.photoSlot as Record<string, unknown> | undefined;
     let photoSrc: string | null = null;
-    if (includePhotos && slot && slot.enabled !== false) {
+    if (!slideBackdropPhoto && includePhotos && slot && slot.enabled !== false) {
       if (photoCursor < realPhotos.length) {
         photoSrc = realPhotos[photoCursor++];
       } else if (pendingCursor < pendingPhotoSlots) {
@@ -2044,8 +2363,11 @@ function normalizeAiCanvasPages(
 
     return {
       id: makeElementId('ai_canvas', sIdx),
-      title: typeof slide.title === 'string' && slide.title.trim() ? slide.title.trim() : `Dizayn ${sIdx + 1}`,
-      background: bg,
+      title:
+        typeof slide.title === 'string' && slide.title.trim()
+          ? slide.title.trim()
+          : loc.defaultDesignTitle(sIdx + 1),
+      background: slideBackdropPhoto ? '#0F172A' : bg,
       backgroundImage,
       elements: normalizedElements,
     };
@@ -2337,7 +2659,7 @@ app.use('/api', async (_req, _res, next) => {
 
 app.get('/api/images/search', async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
-  const count = Math.min(3, Math.max(1, Number(req.query.count) || 3));
+  const count = Math.min(10, Math.max(1, Number(req.query.count) || 3));
   if (!q) {
     res.json({ images: [] });
     return;
@@ -2435,7 +2757,9 @@ app.post('/api/ai/canvas-draw', async (req, res) => {
       prompt?: string;
       styleHint?: string;
       designTheme?: string;
+      language?: AiLanguage;
       includeTopicImages?: boolean;
+      photoBackgroundMode?: boolean;
     };
     const rawPrompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
     if (!rawPrompt) {
@@ -2443,32 +2767,36 @@ app.post('/api/ai/canvas-draw', async (req, res) => {
       return;
     }
     const userPrompt = rawPrompt.slice(0, 600);
+    const lang = normalizeAiLanguage(body.language);
+    const loc = getAiLanguageConfig(lang);
     const styleHint = typeof body.styleHint === 'string' ? body.styleHint.trim().slice(0, 240) : '';
     const paletteHint = body.designTheme ? getThemePaletteHint(body.designTheme) : '';
     const includePhotos = body.includeTopicImages !== false;
+    const photoBackgroundMode = body.photoBackgroundMode !== false;
 
     const prompt = `
-Foydalanuvchi so'rovi: "${userPrompt}"
-Uslub ishorasi: "${styleHint || "Zamonaviy tahririy (editorial) dizayn, kuchli tipografik ierarxiya, chiroyli vektor illyustratsiya"}"
+Target output language: ${loc.name}
+${loc.strictRule}
+User request: "${userPrompt}"
+Style hint: "${styleHint || loc.defaultStyleHint}"
 ${paletteHint}
-Real mavzu rasmi qo'shilsinmi: ${includePhotos ? "HA (photoSlot ajratilsin)" : "YO'Q (faqat AI vektor illyustratsiya va grafik elementlar)"}
+Real topic photo: ${includePhotos ? (photoBackgroundMode ? 'YES — full 16:9 topic photo background with dark glass content cards.' : 'YES — allocate a clean photoSlot.') : 'NO — vector illustration and graphic blocks only.'}
 
-Vazifa: 960x540 o'lchamdagi 16:9 Canvas uchun aynan 1 ta noyob, tajribali art-direktor darajasidagi slayd dizaynini O'ZING CHIZ.
-Qoidalar:
-1. svgArtwork maydonida to'liq 960x540 o'lchamli chiroyli <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">...</svg> vektor kompozitsiya chiz: fon gradientlari, yumshoq geometrik to'lqinlar/shakllar va mavzuga mos vektor illyustratsiya yoki sxema. (SVG ichida uzun matn yozma — barcha matnlar elements massivida bo'lsin!).
-2. elements massivida o'zbek tilida (lotin yozuvida) aniq tahrirlanadigan UI bloklar yarat:
-   - Yuqori chap badge (rect + text),
-   - Kuchli, mazmunli sarlavha (fontSize: 28-36, bold), qisqa izoh (fontSize: 13-15),
-   - 2-4 ta mazmunli karta (rect + text) aniq fakt, son yoki qisqa tezislar bilan. Matnlar kartalar chegarasidan chiqib ketmasin va bir-birining ustiga chiqmasin!
-3. Kontrast mukammal bo'lsin: och fonda to'q matn (#0F172A), to'q fonda yorqin oq matn (#FFFFFF / #E2E8F0).
-4. ${includePhotos ? "photoSlot (enabled: true) uchun matn bilan to'qnashmaydigan alohida toza joy (masalan x:556, y:110, width:356, height:268) ajrat va topicImageQueries ga mavzuga aynan mos inglizcha 2-3 ta aniq fotosurat qidiruv so'zini yoz." : "photoSlot.enabled = false qil va bo'sh joyni SVG illyustratsiya bilan boyit."}
+Task: Design 1 bespoke 960x540 (16:9) editorial Canvas slide.
+Rules:
+1. svgArtwork: complete <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">...</svg> decorative composition (no paragraphs inside SVG).
+2. elements: editable UI blocks strictly in ${loc.name}:
+   - Top-left badge (rect + text),
+   - Strong headline (fontSize: 28-36, bold), concise subtitle (fontSize: 13-15),
+   - 2-4 crisp insight cards (rect + text) with concrete facts, figures, or key takeaways. Zero overlapping or clipped text.
+3. Contrast: ${photoBackgroundMode && includePhotos ? 'Use translucent dark cards (#0F172A) with bright #FFFFFF / #E2E8F0 text so everything stays ultra-legible over a 16:9 background photo.' : 'Dark text (#0F172A) on light cards, bright text (#FFFFFF / #E2E8F0) on dark cards.'}
+4. ${includePhotos ? 'Provide 2-3 specific English photographic search nouns in topicImageQueries matching this exact subject.' : 'Set photoSlot.enabled = false.'}
 `;
 
     const rawData = (await generateStructuredJson({
       schemaName: 'slaydcanva_canvas_design',
       prompt,
-      systemInstruction:
-        "Siz senior art-direktor, grafik dizayner va SVG illyustratorsiz. 960x540 slayd kanvasiga mukammal proporsiyali, bir-birini to'smaydigan, kontrastli va ma'lumotga boy dizayn chizib faqat JSON qaytaring.",
+      systemInstruction: `You are a senior art director, graphic designer, and SVG illustrator. ${loc.systemLanguageLock} Design a balanced, high-contrast 960x540 slide canvas and return valid JSON only.`,
       responseSchema: CANVAS_DESIGN_SCHEMA,
       thinkingLevel: ThinkingLevel.MEDIUM,
       trace,
@@ -2479,7 +2807,7 @@ Qoidalar:
       : [];
     const realPhotos = includePhotos ? await searchRealTopicImages(userPrompt, aiQueries, 2) : [];
 
-    const pages = normalizeAiCanvasPages(rawData, realPhotos, includePhotos);
+    const pages = normalizeAiCanvasPages(rawData, realPhotos, includePhotos, 0, photoBackgroundMode, lang);
     if (!pages.length) {
       res.status(500).json({ error: "AI kanvas dizayni yaratilmadi. Qaytadan urinib ko'ring." });
       return;
@@ -2538,10 +2866,15 @@ app.post('/api/ai/canvas-assist', async (req, res) => {
       deckTopic?: string;
       designTheme?: string;
       aiTone?: AiTone;
+      language?: AiLanguage;
       includeTopicImages?: boolean;
+      photoBackgroundMode?: boolean;
       prompt?: string;
       textItems?: Array<{ id: string; text: string }>;
     };
+
+    const lang = normalizeAiLanguage(body.language);
+    const loc = getAiLanguageConfig(lang);
 
     if (body.mode === 'generate_slide') {
       const rawPrompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
@@ -2549,28 +2882,31 @@ app.post('/api/ai/canvas-assist', async (req, res) => {
         res.status(400).json({ error: "Yangi slayd uchun mavzu yoki ko'rsatma yozing." });
         return;
       }
-      const toneGuide = getAiToneGuidance(body.aiTone);
+      const toneGuide = getAiToneGuidance(body.aiTone, lang);
       const paletteHint = getThemePaletteHint(body.designTheme);
       const includePhotos = body.includeTopicImages !== false;
-      const deckCtx = typeof body.deckTopic === 'string' && body.deckTopic.trim() ? `Umumiy taqdimot mavzusi: "${body.deckTopic.trim().slice(0, 180)}".` : '';
+      const photoBackgroundMode = body.photoBackgroundMode !== false;
+      const deckCtx = typeof body.deckTopic === 'string' && body.deckTopic.trim() ? `Presentation topic: "${body.deckTopic.trim().slice(0, 180)}".` : '';
 
       const prompt = `
+Target output language: ${loc.name}
+${loc.strictRule}
 ${deckCtx}
-Yangi slayd so'rovi: "${rawPrompt.slice(0, 500)}"
+New slide request: "${rawPrompt.slice(0, 500)}"
 ${toneGuide.promptRule}
 ${paletteHint}
-Real rasm kerakmi: ${includePhotos ? 'HA (agar mavzuga mos foto foydali bo‘lsa photoSlot.enabled=true qo‘y)' : "YO'Q (photoSlot.enabled=false)"}
+Real topic photo: ${includePhotos ? (photoBackgroundMode ? 'YES — full 16:9 background photo with dark glass cards.' : 'YES — photoSlot.enabled=true if helpful.') : 'NO — photoSlot.enabled=false.'}
 
-Vazifa: 960x540 Canvas uchun aynan 1 ta yuqori sifatli, tayyor slayd yarat.
-Qoidalar:
-- svgArtwork: to'liq 960x540 <svg ...>...</svg> fon va dekorativ elementlar (matnsiz).
-- elements: sarlavha (bold, 26-34px), qisqa izoh va 2-4 ta mazmunli karta (rect + text). Elementlar bir-birining ustiga chiqmasin.
-- Matnlar sof, adabiy o'zbek tilida (lotin yozuvida), aniq fakt va raqamlarga boy bo'lsin.
+Task: Create 1 crisp, presentation-ready 960x540 Canvas slide.
+Rules:
+- svgArtwork: full 960x540 <svg ...>...</svg> decorative composition (no paragraphs inside SVG).
+- elements: bold title (26-34px), brief subtitle, and 2-4 factual cards (rect + text) without overlap.
+- Write all visible text cleanly in ${loc.name}, rich in concrete facts and figures; keep topicImageQueries in concrete English nouns.
 `;
       const rawData = (await generateStructuredJson({
         schemaName: 'slaydcanva_canvas_design',
         prompt,
-        systemInstruction: `${toneGuide.systemRole} 960x540 slayd kanvasiga mukammal joylashuv va kontrast bilan faqat JSON qaytaring.`,
+        systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Return valid JSON only with balanced 960x540 Canvas geometry and strong contrast.`,
         responseSchema: CANVAS_DESIGN_SCHEMA,
         thinkingLevel: ThinkingLevel.MEDIUM,
         trace,
@@ -2580,7 +2916,7 @@ Qoidalar:
         ? (rawData.topicImageQueries as unknown[]).map((x) => String(x || '').trim()).filter(Boolean)
         : [];
       const realPhotos = includePhotos ? await searchRealTopicImages(rawPrompt, aiQueries, 1) : [];
-      const pages = normalizeAiCanvasPages(rawData, realPhotos, includePhotos);
+      const pages = normalizeAiCanvasPages(rawData, realPhotos, includePhotos, 0, photoBackgroundMode, lang);
       if (!pages.length) {
         res.status(500).json({ error: 'Slayd yaratib bo‘lmadi.' });
         return;
@@ -2604,37 +2940,38 @@ Qoidalar:
 
     const actionMap: Record<string, string> = {
       sharpen:
-        "Matnlarni professional, ta'sirchan va aniq tezis shaklida kuchaytir. Slayd sarlavhalarini ma'noli xulosaga aylantir, bo'sh gaplarni olib tashla.",
+        'Rewrite each text into crisp, high-impact, action-oriented statements. Turn generic titles into clear takeaways and remove filler.',
       shorten:
-        "Har bir matnni 30-45% ga qisqartirib, faqat eng muhim fakt va kalit fikrlarni qoldir — slayd o'qishga oson bo'lsin.",
+        'Condense each text by 30-45%, keeping only the strongest facts, figures, and core ideas for quick reading.',
       expand_facts:
-        "Mazmunni buzmagan holda aniq misollar, raqamlar, yillar yoki ilmiy/amaliy detallar bilan boyit (lekin slayd kartasiga sig'adigan ixcham hajmda qoldir).",
+        'Enrich with concrete facts, dates, metrics, or practical examples while staying compact enough to fit inside existing slide cards.',
       polish_uzbek:
-        "Imlo, tinish belgilari va uslubni mukammal adabiy o'zbek tiliga (lotin yozuvi: o', g', sh, ch) keltir.",
+        `Polish spelling, punctuation, grammar, and fluency to publication-grade ${loc.name}.`,
       business_tone:
-        "Matnlarni zamonaviy biznes/pitch uslubiga o'tkaz: natija, samaradorlik va KPI urg'usi bilan.",
+        'Adapt into an executive business/pitch tone focused on outcomes, efficiency, and KPIs.',
     };
     const actionRule = actionMap[body.action || 'sharpen'] || actionMap.sharpen;
 
     const prompt = `
-Taqdimot mavzusi: "${(body.deckTopic || body.pageTitle || 'Taqdimot').slice(0, 180)}"
-Slayd sarlavhasi: "${(body.pageTitle || 'Slayd').slice(0, 140)}"
-Vazifa: ${actionRule}
+Output language: ${loc.name}
+${loc.strictRule}
+Presentation topic: "${(body.deckTopic || body.pageTitle || 'Presentation').slice(0, 180)}"
+Slide title: "${(body.pageTitle || 'Slide').slice(0, 140)}"
+Task: ${actionRule}
 
-Quyidagi JSON massivdagi har bir elementning "id" sini o'zgartirmasdan, "text" qiymatini yaxshilangan o'zbekcha matn bilan qaytar:
+Return updated "text" values in ${loc.name} while preserving every exact "id" in this JSON array:
 ${JSON.stringify(items)}
 
-Muhim qoidalar:
-- Faqat berilgan "id" larni qaytar (raqamlar, qisqa teglar kabi 1-3 belgili elementlarni o'zgartirmasang ham bo'ladi).
-- Har bir elementning uzunligi asl hajmidan keskin oshib ketmasin, slayd dizayni buzilmasin.
-- "tip" maydonida 1 jumlalik qisqa muharrir tavsiyasi ber.
+Important rules:
+- Preserve exact "id" values (short numeric badges of 1-3 chars can stay unchanged).
+- Keep character lengths close to the original so slide cards do not overflow.
+- Provide a 1-sentence editorial recommendation in "tip" (in ${loc.name}).
 `;
 
     const result = (await generateStructuredJson({
       schemaName: 'canvas_assist_text',
       prompt,
-      systemInstruction:
-        "Siz tajribali o'zbek tili muharriri va taqdimot ekspertisiz. Faqat JSON {\"updates\":[{\"id\":\"...\",\"text\":\"...\"}],\"tip\":\"...\"} qaytaring.",
+      systemInstruction: `You are an expert editor and presentation copywriter. ${loc.systemLanguageLock} Return ONLY JSON {"updates":[{"id":"...","text":"..."}],"tip":"..."}.`,
       responseSchema: CANVAS_ASSIST_TEXT_SCHEMA,
       thinkingLevel: ThinkingLevel.LOW,
       trace,
@@ -2799,8 +3136,11 @@ app.post('/api/ai/generate', async (req, res) => {
       chargedBalance = chargeRes.balance;
     }
 
-    const toneGuide = getAiToneGuidance(body.aiTone);
+    const lang = normalizeAiLanguage(body.language);
+    const loc = getAiLanguageConfig(lang);
+    const toneGuide = getAiToneGuidance(body.aiTone, lang);
     const paletteHint = getThemePaletteHint(body.designTheme);
+    const photoBackgroundMode = body.photoBackgroundMode !== false;
 
     if (body.serviceId === 'ai_canvas_design') {
       const requestedSlides = Math.min(20, Math.max(1, Number(body.slideCount) || 3));
@@ -2814,54 +3154,59 @@ app.post('/api/ai/generate', async (req, res) => {
         deckTitleHint?: string
       ) => {
         const prevSummary = prevSlides
-          .map((s, idx) => `${idx + 1}. ${s.title || `Dizayn ${idx + 1}`}`)
+          .map((s, idx) => `${idx + 1}. ${s.title || loc.defaultDesignTitle(idx + 1)}`)
           .join('\n');
 
         const prompt = isPart2
           ? `
-Mavzu: "${topic}"
-Taqdimot sarlavhasi: "${deckTitleHint || topic}"
-Soha: "${subject || "Umumiy / Ta'lim"}"
-Qo'shimcha ko'rsatma: "${details || "Mavzuga mos o'ziga xos vektor illyustratsiyali zamonaviy slaydlar chiz"}"
+Output language: ${loc.name}
+${loc.strictRule}
+Topic: "${topic}"
+Deck title: "${deckTitleHint || topic}"
+Subject / Field: "${subject || loc.defaultSubject}"
+Additional instructions: "${details || loc.defaultStyleHint}"
 ${toneGuide.promptRule}
 ${paletteHint}
-1-QISMDA CHIZILGAN SLAYDLAR (takrorlama!):
+ALREADY CREATED SLIDES IN PREVIOUS PARTS (do NOT repeat these!):
 ${prevSummary}
 
-VAZIFA (2/2-QISM DAVOMI): Yuqoridagi slaydlarning mantiqiy davomi sifatida, ${prevSlides.length + 1}-slayddan boshlab aniq ${chunkCount} ta YANGI, takrorlanmas 960x540 Canvas slayd dizaynini chiz.
-Real mavzu rasmlari: ${includePhotos && Number(body.pendingPhotoSlots || 0) > 0 ? `Faqat ${Math.min(2, Number(body.pendingPhotoSlots || 1))} ta slaydda photoSlot.enabled=true qil, qolganlarida photoSlot.enabled=false qil.` : "photoSlot.enabled=false qil, faqat vektor illyustratsiya chiz."}
-Qoidalar:
-- svgArtwork: har bir slayd uchun to'liq <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">...</svg> vektor grafika.
-- elements: sarlavha, badge va 2-4 ta karta (rect + text). Elementlar bir-birining ustiga chiqmasin va kontrast yuqori bo'lsin!
-- QAT'IY QOIDA: Slayd sarlavhalari, badge yoki matnlarida slaydlar sonini ("N ta slayd", "qilindi", "tayyorlandi") va ortiqcha kirish gaplarini yozma — jiddiy va professional bo'l.
+TASK (CONTINUATION PART): Starting cleanly from slide #${prevSlides.length + 1}, design EXACTLY ${chunkCount} NEW, non-repetitive 960x540 Canvas slides in ${loc.name}.
+Photos mode: ${includePhotos ? (photoBackgroundMode ? 'Full 16:9 topic photo background behind dark translucent glass cards (set photoSlot.enabled=false and use dark glass rects rgba(15,23,42,0.78) with bright #FFFFFF/#E2E8F0 text).' : `Allocate photoSlot.enabled=true on up to ${Math.min(2, Number(body.pendingPhotoSlots || 1))} slides, false elsewhere.`) : 'photoSlot.enabled=false, vector art only.'}
+Rules:
+- svgArtwork: complete <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">...</svg> vector shapes/scene (no long text inside SVG).
+- elements: title, badge, and 2-4 crisp insight cards (rect + text) strictly in ${loc.name}. Zero overlapping elements and high contrast!
+- STRICT RULE: Never write meta-phrases like "N slides created/prepared" or filler greetings inside slides.
 `
           : `
-Mavzu: "${topic}"
-Soha: "${subject || "Umumiy / Ta'lim"}"
-Qo'shimcha ko'rsatma: "${details || "Mavzuga mos o'ziga xos vektor illyustratsiyali zamonaviy slaydlar chiz"}"
+Output language: ${loc.name}
+${loc.strictRule}
+Topic: "${topic}"
+Subject / Field: "${subject || loc.defaultSubject}"
+Additional instructions: "${details || loc.defaultStyleHint}"
 ${toneGuide.promptRule}
 ${paletteHint}
-Slaydlar soni: Aniq ${chunkCount} ta mustaqil, bir-birini takrorlamaydigan maxsus dizaynlangan slayd (1-slayd kuchli Titul, qolganlari har xil kompozitsiyali kontent slaydlar bo'lsin).
-Real mavzu rasmlari: ${includePhotos ? "Jami 1-3 ta mavzuga aynan mos fotosurat joylashtirish uchun mos slaydlarga (ko'pi bilan 2 ta slaydda) photoSlot.enabled=true ajrat." : "photoSlot.enabled=false qil, faqat vektor illyustratsiya chiz."}
+Slide count: EXACTLY ${chunkCount} distinct custom-designed slides (Slide 1 = impactful Title slide; remaining slides = varied visual compositions).
+Photos mode: ${includePhotos ? (photoBackgroundMode ? 'Full 16:9 topic photo background per slide behind translucent dark glass cards (#0F172A cards + crisp white #FFFFFF text) so the background photo shines through cleanly.' : 'Allocate photoSlot.enabled=true on 1-2 slides with non-overlapping card space.') : 'photoSlot.enabled=false, vector illustration only.'}
 
-Vazifa: 960x540 Canvas ustida har bir slayd uchun alohida vizual kompozitsiya, maxsus SVG illyustratsiya (svgArtwork) va tahrirlanadigan o'zbek tilidagi elementlar (elements) chiz.
-Qoidalar:
-- topicImageQueries ga mavzuga aynan tegishli ingliz tilida 3 ta aniq fotosurat qidiruv so'zi yoz.
-- svgArtwork: har bir slayd uchun to'liq <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">...</svg> vektor grafika (gradientlar, egri chiziqlar, mavzuviy ikon/diagramma/sahna). SVG ichida uzun matn bo'lmasin.
-- elements: har bir slaydda chiroyli sarlavha (fontSize: 26-36, bold), badge/teg va 2-4 ta aniq fakt/raqamga boy karta (rect + text). Elementlar bir-birining va photoSlot ning ustiga chiqmasin!
-- QAT'IY QOIDA: Slayd sarlavhalari, badge yoki matnlarida slaydlar sonini ("N ta slayd", "qilindi", "tayyorlandi") va ortiqcha kirish/reklama so'zlarini yozma — jiddiy va ilmiy/professional bo'l.
+Task: On a 960x540 (16:9) Canvas, generate custom SVG artwork (svgArtwork) and editable elements strictly in ${loc.name}.
+Rules:
+- topicImageQueries: write 3 concrete, vivid English photographic search terms directly about "${topic}" (ALWAYS in English).
+- svgArtwork: valid <svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">...</svg> vector graphics (no paragraphs inside SVG).
+- elements: bold title (fontSize: 26-36), section badge, and 2-4 factual cards (rect + text) strictly in ${loc.name}. Keep all boxes aligned and non-overlapping.
+- STRICT RULE: Never write meta-phrases like "N slides created" or promotional filler inside slide titles or cards.
 `;
 
         return (await generateStructuredJson({
           schemaName: 'slaydcanva_canvas_design',
           prompt,
-          systemInstruction:
-            `${toneGuide.systemRole} Siz senior grafik dizayner va SVG illyustratorsiz. 960x540 slayd kanvaslarida chiroyli, kontrastli, bir-birini to'smaydigan dizayn chizib faqat JSON qaytaring.`,
+          systemInstruction: `${toneGuide.systemRole} You are also a senior graphic designer and SVG illustrator. ${loc.systemLanguageLock} Return valid JSON only with balanced, high-contrast 960x540 slides.`,
           responseSchema: CANVAS_DESIGN_SCHEMA,
           thinkingLevel: ThinkingLevel.MEDIUM,
           trace,
         })) as Record<string, unknown>;
       };
+
+      const targetPhotoCount = Math.min(10, Math.max(3, requestedSlides));
 
       if (splitMode === 'part1') {
         const part1Count = Math.min(12, Math.max(1, Number(body.part1Count) || Math.ceil(requestedSlides / 2)));
@@ -2871,13 +3216,17 @@ Qoidalar:
           : [];
         const realPhotos = includePhotos
           ? await Promise.race([
-              searchRealTopicImages(topic, aiQueries, 3),
-              new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 6000)),
+              searchRealTopicImages(topic, aiQueries, targetPhotoCount),
+              new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 7500)),
             ])
           : [];
-        const part1PhotoBudget = realPhotos.length > 2 ? realPhotos.slice(0, 2) : realPhotos;
-        const unusedTopicImages = realPhotos.slice(part1PhotoBudget.length);
-        const pages = normalizeAiCanvasPages(rawData, part1PhotoBudget, includePhotos);
+        const part1PhotoBudget = photoBackgroundMode
+          ? realPhotos
+          : realPhotos.length > 2
+            ? realPhotos.slice(0, 2)
+            : realPhotos;
+        const unusedTopicImages = photoBackgroundMode ? realPhotos : realPhotos.slice(part1PhotoBudget.length);
+        const pages = normalizeAiCanvasPages(rawData, part1PhotoBudget, includePhotos, 0, photoBackgroundMode, lang);
 
         sendAiJson({
           serviceId: body.serviceId,
@@ -2903,8 +3252,17 @@ Qoidalar:
         const prev = body.previousContext || {};
         const prevSlides = Array.isArray(prev.previousSlides) ? prev.previousSlides : [];
         const rawData = await runCanvasChunk(part2Count, true, prevSlides, prev.deckTitle);
-        const pendingSlots = Math.min(2, Math.max(0, Number(body.pendingPhotoSlots) || 0));
-        const pages = normalizeAiCanvasPages(rawData, [], includePhotos && pendingSlots > 0, pendingSlots);
+        const pendingSlots = photoBackgroundMode
+          ? part2Count
+          : Math.min(2, Math.max(0, Number(body.pendingPhotoSlots) || 0));
+        const pages = normalizeAiCanvasPages(
+          rawData,
+          [],
+          includePhotos && (photoBackgroundMode || pendingSlots > 0),
+          pendingSlots,
+          photoBackgroundMode,
+          lang
+        );
 
         sendAiJson({
           serviceId: body.serviceId,
@@ -2921,9 +3279,13 @@ Qoidalar:
         const aiQueries = Array.isArray(raw1.topicImageQueries)
           ? (raw1.topicImageQueries as unknown[]).map((x) => String(x || '').trim()).filter(Boolean)
           : [];
-        const realPhotos = includePhotos ? await searchRealTopicImages(topic, aiQueries, 3) : [];
-        const part1Photos = realPhotos.length > 2 ? realPhotos.slice(0, 2) : realPhotos;
-        const part2Photos = realPhotos.slice(part1Photos.length);
+        const realPhotos = includePhotos ? await searchRealTopicImages(topic, aiQueries, targetPhotoCount) : [];
+        const part1Photos = photoBackgroundMode
+          ? realPhotos
+          : realPhotos.length > 2
+            ? realPhotos.slice(0, 2)
+            : realPhotos;
+        const part2Photos = photoBackgroundMode ? realPhotos : realPhotos.slice(part1Photos.length);
 
         const slides1 = Array.isArray(raw1.slides) ? (raw1.slides as Array<Record<string, unknown>>) : [];
         const prevSummary = slides1.map((s) => ({
@@ -2936,8 +3298,15 @@ Qoidalar:
           typeof raw1.deckTitle === 'string' ? raw1.deckTitle : topic
         );
 
-        const pages1 = normalizeAiCanvasPages(raw1, part1Photos, includePhotos);
-        const pages2 = normalizeAiCanvasPages(raw2, part2Photos, includePhotos && part2Photos.length > 0);
+        const pages1 = normalizeAiCanvasPages(raw1, part1Photos, includePhotos, 0, photoBackgroundMode, lang);
+        const pages2 = normalizeAiCanvasPages(
+          raw2,
+          part2Photos,
+          includePhotos && part2Photos.length > 0,
+          0,
+          photoBackgroundMode,
+          lang
+        );
         const pages = [...pages1, ...pages2].slice(0, requestedSlides);
 
         sendAiJson({
@@ -2955,8 +3324,8 @@ Qoidalar:
       const aiQueries = Array.isArray(rawData.topicImageQueries)
         ? (rawData.topicImageQueries as unknown[]).map((x) => String(x || '').trim()).filter(Boolean)
         : [];
-      const realPhotos = includePhotos ? await searchRealTopicImages(topic, aiQueries, 3) : [];
-      const pages = normalizeAiCanvasPages(rawData, realPhotos, includePhotos);
+      const realPhotos = includePhotos ? await searchRealTopicImages(topic, aiQueries, targetPhotoCount) : [];
+      const pages = normalizeAiCanvasPages(rawData, realPhotos, includePhotos, 0, photoBackgroundMode, lang);
 
       sendAiJson({
         serviceId: body.serviceId,
@@ -2973,12 +3342,19 @@ Qoidalar:
       const totalSlides = Math.min(30, Math.max(5, Number(body.slideCount) || 7));
       const totalContentCount = Math.max(2, totalSlides - 3);
       const splitMode = body.splitMode || 'single';
+      const deckPhotoLimit = Math.min(10, Math.max(4, totalSlides));
 
       const applyTopicPhotosToDeck = (
         slidesList: Array<Record<string, unknown>>,
         realPhotos: string[]
       ) => {
-        const contentPhotoCount = Math.min(2, Math.max(0, realPhotos.length - 1));
+        if (photoBackgroundMode && realPhotos.length > 0) {
+          return slidesList.map((s, idx) => ({
+            ...s,
+            imageUrl: realPhotos[idx % realPhotos.length],
+          }));
+        }
+        const contentPhotoCount = Math.min(4, Math.max(0, realPhotos.length - 1));
         const selectedSlotIndices = pickContentImageSlots(slidesList, contentPhotoCount);
         return slidesList.map((s, idx) => {
           const slotOrder = selectedSlotIndices.indexOf(idx);
@@ -3008,66 +3384,69 @@ Qoidalar:
       };
 
       const buildPart1Prompt = (chunkCount: number, isSplit: boolean) => `
-Mavzu: "${topic}"
-Qo'shimcha ko'rsatma: "${details || "To'liq va ilmiy asoslangan taqdimot tayyorla"}"
-Muassasa: "${institution || "Oliy ta'lim muassasasi"}"
-Yo'nalish: "${subject || "Asosiy fan"}"
+Output language: ${loc.name}
+${loc.strictRule}
+Topic: "${topic}"
+Additional instructions: "${details || loc.defaultDetailsSlide}"
+Institution: "${institution || loc.defaultInstitution}"
+Subject / Direction: "${subject || loc.defaultSubject}"
 ${toneGuide.promptRule}
 ${
   isSplit
-    ? `Bu ${totalSlides} sahifalik katta taqdimotning 1/2-QISMI. Dastlabki ${chunkCount} ta kontent slaydni yarat (qolgan slaydlar keyingi so'rovda davomidan ulanadi).`
-    : `Jami kontent slaydlar soni: Aniq ${chunkCount} ta kontent slayd bo'lishi shart (Titul, Reja va Manbalar slaydlaridan tashqari, jami ${totalSlides} ta slayd hosil qilinsin).`
+    ? `This is Part 1 of a ${totalSlides}-slide deck. Create ONLY the first ${chunkCount} content slides (remaining content slides will follow in continuation calls).`
+    : `Total content slides required: EXACTLY ${chunkCount} content slides (in addition to Title, Plan, and References slides).`
 }
 
-Vazifa: Mavzuni chuqur tahlil qilgan holda, har bir slayd uchun o'ziga xos, bir-birini takrorlamaydigan, real dalillar, sanalar, statistika va ma'lumotlarga boy sof o'zbek tilidagi (lotin yozuvida) taqdimot tuzilmasini JSON ko'rinishida yarat.
-Qoidalar:
-- slides massivida ANIQ ${chunkCount} ta kontent slayd bo'lsin (1-bo'limdan ${chunkCount}-bo'limgacha).
-${isSplit ? `- MUHIM: Bu faqat 1/2-qism bo'lgani uchun "Xulosa" yoki "Yakun" slaydini qo'shma — xulosa 2-qism oxirida bo'ladi.` : ''}
-- Har bir slayd mazmuni mavzuning alohida jihatini chuqur ochsin; umumiy quruq gaplar yozma, har bir blok body 18-34 so'zlik aniq fakt yoki tushuntirishdan iborat bo'lsin.
-- Ketma-ket keladigan ikkita slaydda bir xil "layout" ni takrorlama! Turli layoutlardan foydalan: "split_image_right", "split_image_left", "three_columns", "timeline", "table", "grid_2x2", "steps", "case_analysis", "schedule", "highlight_note".
-- topicImageQueries massiviga aynan ushbu mavzu bo'yicha Wikipedia va Wikimedia Commons'dan real fotosuratlar topish uchun ingliz tilida 3 ta aniq vizual qidiruv iborasini yoz.
-- Har bir slayd uchun ushbu slayd mazmuniga aynan mos keladigan inglizcha aniq "imageKeyword" yoz.
-- Kamida 1-2 ta kontent slayd "split_image_right" yoki "split_image_left" bo'lsin, kamida 1 ta slayd "table" yoki "timeline" bo'lsin.
-- "table" layoutida albatta tableHeaders (3 ta) va tableRows (kamida 4 ta qator, har qatorda 3 ta katak) aniq raqamlar/solishtirishlar bilan to'ldirilsin. Boshqa layoutlarda tableHeaders va tableRows ni bo'sh massiv [] qilib ber.
-- "table" layoutidan tashqari BARCHA layoutlarda "blocks" massivi ALBATTA 2-4 ta to'ldirilgan elementdan iborat bo'lsin.
-- planItems 4 ta asosiy bo'limdan iborat bo'lsin (butun mavzuni qamrab olsin).
-- references ${isSplit ? '1-2 ta boshlang‘ich manba yoki bo‘sh massiv []' : '5 ta haqiqiy ilmiy adabiyot, monografiya va ishonchli manbalardan (muallif, asar nomi, yil, nashriyot)'} iborat bo'lsin.
-- QAT'IY QOIDA: deckTitle, deckSubtitle, subtitle, footerCallout yoki blok matnlarida slaydlar sonini ("7 ta slayd", "ushbu taqdimot N slayddan iborat", "tayyorlandi", "qilindi") hamda ortiqcha maqtov/reklama so'zlarini HECH QACHON yozma. Jiddiy akademik ohangni saqla!
+Task: Analyze the topic deeply and generate an authentic, data-rich presentation structure as JSON written strictly in ${loc.name}.
+Rules:
+- slides array MUST contain EXACTLY ${chunkCount} content slides (${loc.sectionTag(1)} through ${loc.sectionTag(chunkCount)}).
+${isSplit ? '- IMPORTANT: Since this is Part 1, do NOT include a final Conclusion slide yet.' : ''}
+- Avoid generic fluff: each block body should be 18-32 words of concrete facts, dates, metrics, or clear explanations strictly in ${loc.name}.
+- Vary consecutive slide layouts from: "split_image_right", "split_image_left", "three_columns", "timeline", "table", "grid_2x2", "steps", "case_analysis", "schedule", "highlight_note".
+- topicImageQueries: write 3 concrete, vivid English photographic search queries for Wikipedia/Wikimedia Commons (ALWAYS in English).
+- imageKeyword: for EVERY slide, provide a specific English photographic noun phrase matching that slide (ALWAYS in English).
+- Include at least 1-2 "split_image_right" or "split_image_left" slides and at least 1 "table" or "timeline" slide.
+- For "table" layout, populate tableHeaders (3 columns) and tableRows (4 rows x 3 cells). For all other layouts, return empty arrays [].
+- For all non-table layouts, populate "blocks" with 2-4 well-filled items.
+- planItems: 4 broad outline items covering the whole topic in ${loc.name}.
+- references: ${isSplit ? '1-2 initial scholarly sources or []' : '5 real, topic-relevant scholarly/authoritative references (author, work title, publisher, year)'}.
+- STRICT RULE: Never write meta-text such as "N slides prepared" or "generated by AI" in titles, subtitles, or body text.
 `;
 
       const buildPart2Prompt = (
         part1DoneCount: number,
         part2NeedCount: number,
         prev: GeneratePreviousContext,
-        stageLabel = '2/2-QISM DAVOMI',
+        stageLabel = loc.stageFinal,
         isFinalPart = true
       ) => {
         const prevSlideLines = (prev.previousSlides || [])
-          .map((s, idx) => `${idx + 1}. ${s.tag || `${idx + 1}-BO'LIM`} — ${s.title || ''}`)
+          .map((s, idx) => `${idx + 1}. ${s.tag || loc.sectionTag(idx + 1)} — ${s.title || ''}`)
           .join('\n');
         const planLines = (prev.planItems || [])
           .map((p, idx) => `${p.tag || `0${idx + 1}`}: ${p.title || ''}`)
           .join(' | ');
 
         return `
-Mavzu: "${topic}"
-Taqdimot sarlavhasi: "${prev.deckTitle || topic}"
-Umumiy reja bandlari: ${planLines || 'Asosiy ilmiy reja'}
+Output language: ${loc.name}
+${loc.strictRule}
+Topic: "${topic}"
+Presentation Title: "${prev.deckTitle || topic}"
+Overall Outline: ${planLines || topic}
 ${toneGuide.promptRule}
-OLDINGI QISMLARDA YARATILGAN SLAYDLAR (bularni TAKRORLAMA!):
+PREVIOUSLY GENERATED SLIDES (do NOT repeat these topics!):
 ${prevSlideLines}
 
-VAZIFA (${stageLabel}):
-Yuqoridagi slaydlarning bevosita DAVOMI sifatida, ${part1DoneCount + 1}-bo'limdan ${part1DoneCount + part2NeedCount}-bo'limgacha ANIQ ${part2NeedCount} ta YANGI, chuqur mazmunli va takrorlanmas kontent slayd yarat${isFinalPart ? ' hamda oxirgi slayd uchun 5 ta haqiqiy ilmiy adabiyot/manba (references) tuz' : ' (hali Xulosa qo‘shma, chunki keyingi qism davom etadi)'}.
-Qoidalar:
-- slides massivida ANIQ ${part2NeedCount} ta kontent slayd bo'lsin (teg: "${String(part1DoneCount + 1).padStart(2, '0')}-BO'LIM" dan boshlab ketma-ket).
-${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slaydni yakuniy xulosa va amaliy tavsiyalarga bag'ishla.` : `- Bu oraliq qism bo'lgani uchun Xulosa slaydini qo'shma — mavzuni chuqurlashtirib davom ettir.`}
-- Ketma-ket bir xil layout qo'yma: "split_image_right", "split_image_left", "three_columns", "timeline", "table", "grid_2x2", "steps", "case_analysis", "schedule", "highlight_note".
-- Kamida 1-2 ta slayd "split_image_right" yoki "split_image_left" bo'lsin.
-- "table" layoutida albatta tableHeaders (3 ta) va tableRows (kamida 4 ta qator, har qatorda 3 ta katak) bo'lsin, boshqalarida [].
-- "table" dan tashqari barcha layoutlarda "blocks" 2-4 ta to'ldirilgan banddan iborat bo'lsin.
-- references massivida ${isFinalPart ? '5 ta haqiqiy ilmiy adabiyot va manba (muallif, asar nomi, yil, nashriyot)' : 'bo‘sh massiv []'} yoz.
-- QAT'IY QOIDA: Matnlarda "N ta slayd qilindi/tayyorlandi" kabi meta-iboralarni yozma. Jiddiy, faktlarga asoslangan matn ber!
+TASK (${stageLabel}):
+Continuing directly from slide #${part1DoneCount}, generate EXACTLY ${part2NeedCount} NEW, non-repetitive content slides (${loc.sectionTag(part1DoneCount + 1)} to ${loc.sectionTag(part1DoneCount + part2NeedCount)}) in ${loc.name}${isFinalPart ? ' PLUS 5 real scholarly references (references)' : ' (do NOT add final Conclusion yet, another part follows)'}.
+Rules:
+- slides array MUST have EXACTLY ${part2NeedCount} items starting with tag "${loc.sectionTag(part1DoneCount + 1)}".
+${isFinalPart ? `- Dedicate ONLY the final slide (${loc.sectionTag(part1DoneCount + part2NeedCount)}) to practical conclusions and key recommendations.` : '- Continue deepening the analysis without a premature conclusion slide.'}
+- Do not repeat the same layout twice in a row: "split_image_right", "split_image_left", "three_columns", "timeline", "table", "grid_2x2", "steps", "case_analysis", "schedule", "highlight_note".
+- Provide a specific English "imageKeyword" on every slide (ALWAYS in English).
+- For "table" layout, fill tableHeaders (3) & tableRows (4x3); otherwise []. Fill "blocks" (2-4 items) for all non-table slides.
+- references: ${isFinalPart ? '5 real scholarly references (author, title, publisher, year)' : '[]'}.
+- STRICT RULE: No meta-phrases about slide count; keep prose authoritative and error-free in ${loc.name}.
 `;
       };
 
@@ -3076,8 +3455,7 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
         const data = (await generateStructuredJson({
           schemaName: 'slaydcanva_deck',
           prompt: buildPart1Prompt(part1Count, true),
-          systemInstruction:
-            `${toneGuide.systemRole} Faqat so'ralgan JSON sxemasida aniq, faktlarga boy, toza o'zbekcha matn qaytaring.`,
+          systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Return only valid JSON strictly matching the schema.`,
           responseSchema: SLIDE_RESPONSE_SCHEMA,
           thinkingLevel: ThinkingLevel.MEDIUM,
           trace,
@@ -3094,10 +3472,10 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
           .filter(Boolean);
 
         const realPhotos = await Promise.race([
-          searchRealTopicImages(topic, [...topicQueries, ...slideKeywords], 3),
-          new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 6000)),
+          searchRealTopicImages(topic, [...topicQueries, ...slideKeywords], deckPhotoLimit),
+          new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 7500)),
         ]);
-        data.slides = sanitizeSlideItems(rawSlides);
+        data.slides = sanitizeSlideItems(rawSlides, lang);
         data.references = normalizeReferenceList(data.references);
         data.topicImages = realPhotos;
 
@@ -3120,14 +3498,13 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
           typeof body.partStageLabel === 'string' && body.partStageLabel.trim()
             ? body.partStageLabel.trim()
             : isFinalPart
-              ? 'YAKUNIY QISM DAVOMI'
-              : 'ORALIQ QISM DAVOMI';
+              ? loc.stageFinal
+              : loc.stageInterim;
 
         const part2Data = (await generateStructuredJson({
           schemaName: 'slaydcanva_deck_part2',
           prompt: buildPart2Prompt(doneSoFar, needCount, prev, stageLabel, isFinalPart),
-          systemInstruction:
-            `${toneGuide.systemRole} Oldingi qismlarning mantiqiy davomi sifatida faqat yangi slaydlar va manbalarni JSON shaklida qaytaring.`,
+          systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Continue seamlessly from prior slides and return ONLY valid JSON.`,
           responseSchema: SLIDE_PART2_SCHEMA,
           thinkingLevel: ThinkingLevel.MEDIUM,
           trace,
@@ -3136,7 +3513,7 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
         const rawPart2Slides = Array.isArray(part2Data.slides)
           ? (part2Data.slides as Array<Record<string, unknown>>).slice(0, needCount)
           : [];
-        part2Data.slides = sanitizeSlideItems(rawPart2Slides);
+        part2Data.slides = sanitizeSlideItems(rawPart2Slides, lang);
         part2Data.references = isFinalPart ? normalizeReferenceList(part2Data.references) : [];
 
         sendAiJson({ serviceId: body.serviceId, splitMode, data: part2Data });
@@ -3150,8 +3527,7 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
         const data1 = (await generateStructuredJson({
           schemaName: 'slaydcanva_deck',
           prompt: buildPart1Prompt(part1Count, true),
-          systemInstruction:
-            `${toneGuide.systemRole} Faqat so'ralgan JSON sxemasida aniq, toza, lo'nda o'zbekcha matn qaytaring.`,
+          systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Return only valid JSON strictly matching the schema.`,
           responseSchema: SLIDE_RESPONSE_SCHEMA,
           thinkingLevel: ThinkingLevel.MEDIUM,
           trace,
@@ -3169,7 +3545,7 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
           .filter(Boolean);
 
         const [realPhotos, part2Data] = await Promise.all([
-          searchRealTopicImages(topic, [...topicQueries, ...slideKeywords], 3),
+          searchRealTopicImages(topic, [...topicQueries, ...slideKeywords], deckPhotoLimit),
           generateStructuredJson({
             schemaName: 'slaydcanva_deck_part2',
             prompt: buildPart2Prompt(part1Count, part2Count, {
@@ -3182,8 +3558,7 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
                 title: typeof s.title === 'string' ? s.title : '',
               })),
             }),
-            systemInstruction:
-              `${toneGuide.systemRole} 1-qismning mantiqiy davomi sifatida faqat yangi slaydlar va manbalarni JSON shaklida qaytaring.`,
+            systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Continue seamlessly from Part 1 and return ONLY valid JSON.`,
             responseSchema: SLIDE_PART2_SCHEMA,
             thinkingLevel: ThinkingLevel.MEDIUM,
             trace,
@@ -3193,7 +3568,7 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
         const slides2 = Array.isArray(part2Data.slides)
           ? (part2Data.slides as Array<Record<string, unknown>>).slice(0, part2Count)
           : [];
-        const combinedSlides = sanitizeSlideItems([...slides1, ...slides2]);
+        const combinedSlides = sanitizeSlideItems([...slides1, ...slides2], lang);
 
         data1.slides = applyTopicPhotosToDeck(combinedSlides, realPhotos);
         data1.topicImages = realPhotos;
@@ -3207,8 +3582,7 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
       const data = (await generateStructuredJson({
         schemaName: 'slaydcanva_deck',
         prompt: buildPart1Prompt(totalContentCount, false),
-        systemInstruction:
-          `${toneGuide.systemRole} Faqat so'ralgan JSON sxemasida aniq, toza, lo'nda o'zbekcha matn qaytaring.`,
+        systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Return only valid JSON strictly matching the schema.`,
         responseSchema: SLIDE_RESPONSE_SCHEMA,
         thinkingLevel: ThinkingLevel.MEDIUM,
         trace,
@@ -3225,10 +3599,10 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
         .filter(Boolean);
 
       const realPhotos = await Promise.race([
-        searchRealTopicImages(topic, [...topicQueries, ...slideKeywords], 3),
-        new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 6000)),
+        searchRealTopicImages(topic, [...topicQueries, ...slideKeywords], deckPhotoLimit),
+        new Promise<string[]>((resolve) => setTimeout(() => resolve([]), 7500)),
       ]);
-      data.slides = applyTopicPhotosToDeck(sanitizeSlideItems(rawSlides), realPhotos);
+      data.slides = applyTopicPhotosToDeck(sanitizeSlideItems(rawSlides, lang), realPhotos);
       data.references = normalizeReferenceList(data.references);
       data.topicImages = realPhotos;
 
@@ -3239,25 +3613,25 @@ ${isFinalPart ? `- Faqat oxirgi (${part1DoneCount + part2NeedCount}-bo'lim) slay
     if (body.serviceId === 'stitched_notebook_pdf') {
       const taskCount = Math.min(8, Math.max(2, Number(body.taskCount) || 4));
       const prompt = `
-Mavzu: "${topic}"
-Fan / Yo'nalish: "${subject || 'Dasturlash / Fan'}"
-Qo'shimcha ko'rsatma: "${details || 'Aniq masalalar va ularning yechimlarini daftar uslubida yoz'}"
-Masalalar / Topsiriqlar soni: ${taskCount} ta.
+Output language: ${loc.name}
+${loc.strictRule}
+Topic: "${topic}"
+Subject / Field: "${subject || loc.defaultSubject}"
+Additional instructions: "${details || loc.defaultDetailsNotebook}"
+Number of tasks / problems: ${taskCount}
 
-Vazifa: Tikilgan standart daftar (katak daftar) sahifalariga joylashadigan ${taskCount} ta topshiriq / masala / kod blokini JSON ko'rinishida tayyorla.
-Qoidalar:
-- Agar mavzu dasturlash (C++, Python, JS, Java va h.k.) bo'lsa, lines ichida toza, to'liq ishlaydigan kod qatorlarini ber (har bir qator 58 belgidan oshmasin).
-- Agar mavzu matematika, fizika yoki nazariy fan bo'lsa, lines ichida bosqichma-bosqich formula va aniq yechim qatorlarini ber (har bir qator 58 belgidan oshmasin).
-- Har bir topshiriqda 6 dan 10 tagacha qisqa qator bo'lsin.
-- sectionLabel misol: "A. Asosiy qism", "B. Amaliy masalalar".
-- title misol: "1-masala: Arifmetik amallar".
+Task: Prepare ${taskCount} clear assignments, problems, or clean code blocks formatted for grid notebook pages as JSON strictly in ${loc.name}.
+Rules:
+- If programming (C++, Python, JS, Java, etc.), put working clean code lines inside "lines" (each line <= 58 characters); explanatory headings/titles stay in ${loc.name}.
+- If mathematics, physics, or theoretical subject, provide step-by-step formulas and solved derivations inside "lines" (each line <= 58 chars) in ${loc.name}.
+- Each task must have 6 to 10 concise lines.
+- sectionLabel and title must be written cleanly in ${loc.name}.
 `;
 
       const data = await generateStructuredJson({
         schemaName: 'slaydcanva_notebook',
         prompt,
-        systemInstruction:
-          "Siz standart o'quv daftari uchun aniq masala, kod va yechimlar tuzuvchi mutaxassissiz. Faqat JSON qaytaring.",
+        systemInstruction: `You are an expert educator creating accurate worked problems, code solutions, and structured notebook notes. ${loc.systemLanguageLock} Return valid JSON only.`,
         responseSchema: NOTEBOOK_RESPONSE_SCHEMA,
         trace,
       });
@@ -3267,26 +3641,27 @@ Qoidalar:
 
     if (body.serviceId === 'five_block_infographic') {
       const prompt = `
-Mavzu: "${topic}"
-Soha: "${subject || "Ilmiy / Ta'limiy"}"
-Qo'shimcha ko'rsatma: "${details || '5 ta aniq blokli infografika tayyorla'}"
+Output language: ${loc.name}
+${loc.strictRule}
+Topic: "${topic}"
+Subject / Field: "${subject || loc.defaultSubject}"
+Additional instructions: "${details || loc.defaultDetailsInfo}"
 
-Vazifa: 16:9 formatdagi 5-blokli infografika posteri uchun tuzilmani JSON ko'rinishida yarat.
-Qoidalar:
-- mainTitle: Qisqa, katta harfli asosiy sarlavha (4-7 so'z).
-- subTitle: Ikkinchi qator sariq sarlavha (3-6 so'z).
-- blocks: Aynan 5 ta blok (number: 1, 2, 3, 4, 5):
-  - 1, 2, 3-bloklar yuqori qatorda joylashadi (har birida 3-4 ta qisqa bullet: lead = qalin kalit so'z, text = qisqa izoh).
-  - 4, 5-bloklar pastki qatorda joylashadi (har birida 3-4 ta bullet).
-  - calloutLabels: har bir blokning diagramma/rasm qismida ko'rinadigan 2-3 ta qisqa yorliq (2-3 so'zdan).
-- Matnlar infografika kartochkasiga sig'ishi uchun ixcham va aniq bo'lsin.
+Task: Create a 16:9 5-block visual infographic poster structure as JSON strictly in ${loc.name}.
+Rules:
+- mainTitle: Short uppercase headline (4-7 words) in ${loc.name}.
+- subTitle: Accent subtitle line (3-6 words) in ${loc.name}.
+- blocks: EXACTLY 5 blocks (number: 1, 2, 3, 4, 5):
+  - Blocks 1, 2, 3 sit on the top row (each with 3-4 compact bullets: lead = bold keyword, text = brief explanation).
+  - Blocks 4, 5 sit on the bottom row (each with 3-4 compact bullets).
+  - calloutLabels: 2-3 short diagram labels (2-3 words each) per block in ${loc.name}.
+- Keep text crisp, accurate, and compact so it fits cleanly inside infographic cards.
 `;
 
       const data = await generateStructuredJson({
         schemaName: 'slaydcanva_infographic',
         prompt,
-        systemInstruction:
-          "Siz ilmiy va ta'limiy infografika muharririsiz. O'zbek tilida 5-blokli ixcham, tushunarli infografika JSON tuzilmasini qaytaring.",
+        systemInstruction: `You are a scientific and educational infographic editor. ${loc.systemLanguageLock} Return a clean 5-block infographic JSON structure strictly in the target language.`,
         responseSchema: INFOGRAPHIC_RESPONSE_SCHEMA,
         trace,
       });
@@ -3311,21 +3686,59 @@ Qoidalar:
       const facultyText = typeof body.faculty === 'string' ? body.faculty.trim().slice(0, 120) : '';
       const deptText = typeof body.department === 'string' ? body.department.trim().slice(0, 120) : '';
 
+      const workLabelByLang: Record<AiLanguage, { course: string; essay: string; analytical: string; thesis: string; independent: string }> = {
+        uz: {
+          course: 'Kurs ishi',
+          essay: 'Ilmiy maqola (IMRAD)',
+          analytical: 'Tahliliy esse',
+          thesis: 'Konferensiya tezisi',
+          independent: 'Mustaqil ish (Referat)',
+        },
+        ru: {
+          course: 'Курсовая работа',
+          essay: 'Научная статья (IMRAD)',
+          analytical: 'Аналитическое эссе',
+          thesis: 'Тезисы конференции',
+          independent: 'Самостоятельная работа (Реферат)',
+        },
+        en: {
+          course: 'Coursework Paper',
+          essay: 'Research Article (IMRAD)',
+          analytical: 'Analytical Essay',
+          thesis: 'Conference Abstract',
+          independent: 'Independent Research Paper',
+        },
+        tr: {
+          course: 'Dönem Ödevi (Kurs Çalışması)',
+          essay: 'Bilimsel Makale (IMRAD)',
+          analytical: 'Analitik Deneme',
+          thesis: 'Konferans Bildirisi',
+          independent: 'Bağımsız Araştırma Ödevi',
+        },
+      };
+      const wLabels = workLabelByLang[lang];
       const workLabel = isCourse
-        ? 'Kurs ishi'
+        ? wLabels.course
         : isEssay
           ? academicStyle === 'analytical_essay'
-            ? 'Tahliliy esse'
+            ? wLabels.analytical
             : academicStyle === 'conference_thesis'
-              ? 'Konferensiya tezisi'
-              : 'Ilmiy maqola (IMRAD)'
-          : 'Mustaqil ish (Referat)';
+              ? wLabels.thesis
+              : wLabels.essay
+          : wLabels.independent;
 
       const docKindValue = isCourse
         ? 'course_work'
         : isEssay
           ? 'essay_article'
           : 'independent_work';
+
+      const ch1Code = `I ${loc.chapterWord}`;
+      const ch2Code = `II ${loc.chapterWord}`;
+      const ch3Code = `III ${loc.chapterWord}`;
+      const ch4Code = `IV ${loc.chapterWord}`;
+      const p1Code = `I ${loc.partWord}`;
+      const p2Code = `II ${loc.partWord}`;
 
       const wordChunk =
         body.wordChunk === 1 || body.wordChunk === 2 || body.wordChunk === 3 || body.wordChunk === 4
@@ -3342,7 +3755,7 @@ Qoidalar:
             ? wCtx.previousChaptersSummary
                 .map(
                   (c) =>
-                    `${c.code || ''} ${c.title}${c.sectionTitles?.length ? ` (${c.sectionTitles.join('; ')})` : ''}${c.lastParagraph ? `\nOxirgi fikr: "${c.lastParagraph.slice(0, 260)}..."` : ''}`
+                    `${c.code || ''} ${c.title}${c.sectionTitles?.length ? ` (${c.sectionTitles.join('; ')})` : ''}${c.lastParagraph ? `\nLast note: "${c.lastParagraph.slice(0, 260)}..."` : ''}`
                 )
                 .join('\n\n')
             : '';
@@ -3350,51 +3763,55 @@ Qoidalar:
         if (wordChunk === 1) {
           const outlinePlanInstruction = isEssay
             ? chaptersTarget === 2
-              ? '2 ta asosiy qism (I QISM: 1.1, 1.2; II QISM: 2.1, 2.2) — jami 4 ta bo‘limdan iborat reja tuz.'
-              : '1 ta asosiy qism (1.1, 1.2, 1.3) dan iborat ixcham reja tuz.'
+              ? `2 main parts (${p1Code}: 1.1, 1.2; ${p2Code}: 2.1, 2.2) — 4 subsections total.`
+              : `1 main part (${p1Code}: 1.1, 1.2, 1.3) — 3 concise subsections.`
             : chaptersTarget === 4
-              ? '4 ta bob (I BOB: 1.1, 1.2; II BOB: 2.1, 2.2; III BOB: 3.1, 3.2; IV BOB: 4.1, 4.2) dan iborat to‘liq reja tuz.'
+              ? `4 chapters (${ch1Code}: 1.1, 1.2; ${ch2Code}: 2.1, 2.2; ${ch3Code}: 3.1, 3.2; ${ch4Code}: 4.1, 4.2).`
               : chaptersTarget === 3
-                ? '3 ta bob (I BOB: 1.1, 1.2; II BOB: 2.1, 2.2; III BOB: 3.1, 3.2) dan iborat to‘liq reja tuz.'
-                : '2 ta bob (I BOB: 1.1, 1.2, 1.3; II BOB: 2.1, 2.2, 2.3) dan iborat to‘liq 5-10 sahifalik reja tuz.';
+                ? `3 chapters (${ch1Code}: 1.1, 1.2; ${ch2Code}: 2.1, 2.2; ${ch3Code}: 3.1, 3.2).`
+                : `2 chapters (${ch1Code}: 1.1, 1.2, 1.3; ${ch2Code}: 2.1, 2.2, 2.3).`;
 
           const chunk1Prompt = `
-Ish turi: ${workLabel}
-Mavzu: "${topic}"
-Ta'lim muassasasi: "${institution || "Oliy ta'lim muassasasi"}"
-${facultyText ? `Fakultet: "${facultyText}"` : ''}
-${deptText ? `Kafedra: "${deptText}"` : ''}
-Fan nomi: "${subject || "Asosiy fan"}"
-Qo'shimcha ko'rsatma: "${details || "O'zbekiston OTM akademik standartlariga mos 5-10 sahifalik chuqur tahliliy ish tayyorla"}"
+Output language: ${loc.name}
+${loc.strictRule}
+Document type: ${workLabel}
+Topic: "${topic}"
+Institution: "${institution || loc.defaultInstitution}"
+${facultyText ? `Faculty: "${facultyText}"` : ''}
+${deptText ? `Department: "${deptText}"` : ''}
+Subject: "${subject || loc.defaultSubject}"
+Additional instructions: "${details || loc.defaultDetailsWord}"
 ${toneGuide.promptRule}
 
-VAZIFA (1/4-BOSQICH — TITUL MA'LUMOTLARI, TO'LIQ REJA VA KIRISH):
-Faqat ishning umumiy titul sarlavhasi, to'liq mundarija rejasi (planOutline) hamda chuqur KIRISH qismini sof adabiy o'zbek tilida (lotin yozuvida) JSON ko'rinishida yarat (boblarni keyingi 2- va 3-bosqichlarda yozamiz!).
-Qoidalar:
-- title: mavzuning rasmiy ilmiy sarlavhasi (qo'shtirnoqsiz); subtitle: qisqa akademik aniqlashtiruvchi sarlavha.
-${isEssay ? '- abstract: 70-100 so‘zlik annotatsiya; keywords: 5-7 ta ilmiy kalit so‘z.' : ''}
-- imageQueries: Wikipedia/Wikimedia Commons dan mavzuga mos haqiqiy ilmiy fotosuratlar topish uchun ingliz tilida 3 ta aniq qidiruv iborasi.
-- planOutline: ${outlinePlanInstruction} Har bir elementda { code, title } bo'lsin va barcha bob hamda paragraflar aniq nomlansin.
-- introduction (BARCHA maydonlar to'liq va mantiqan tugallangan gaplar bilan yozilishi SHART, hech qaysi maydon bo'sh yoki yarim qolmasin!):
-  - relevance: mavzuning dolzarbligi (130-170 so'z, 2 ta mantiqiy asoslangan ilmiy fikr);
-  - priorResearch: muammoning o'rganilganlik darajasi (mahalliy va xorijiy olimlar nuqtai nazari, 90-130 so'z);
-  - goal: tadqiqotning aniq ilmiy maqsadi (45-70 so'z);
-  - tasks: 4-5 ta aniq tugallangan ilmiy vazifa;
-  - object: tadqiqot obyekti (to'liq va aniq ta'rif, 20-35 so'z);
-  - subjectMatter: tadqiqot predmeti (to'liq va aniq ta'rif, 20-35 so'z);
-  - methods: qo'llanilgan tadqiqot metodlari tavsifi (25-45 so'z).
-- QAT'IY QOIDA: "N sahifa", "AI tomonidan" kabi meta-so'zlarni yozma, gaplarni yarim yo'lda kesib qo'yma.
+TASK (STAGE 1/4 — TITLE METADATA, COMPLETE OUTLINE & INTRODUCTION):
+Write ONLY the formal document title, subtitle, ministryHeader ("${loc.defaultMinistry}"), full structured planOutline, and deep Introduction strictly in ${loc.name} as valid JSON (chapters will be generated in stages 2 & 3).
+Rules:
+- title: formal academic title without quotation marks; subtitle: concise clarifying academic subtitle in ${loc.name}.
+${isEssay ? `- abstract: 70-100 word academic abstract in ${loc.name}; keywords: 5-7 scholarly keywords in ${loc.name}.` : ''}
+- imageQueries: 3 concrete, high-resolution English photographic search phrases for Wikipedia/Wikimedia Commons (ALWAYS in English).
+- planOutline: ${outlinePlanInstruction} Each item must have { code, title } clearly written in ${loc.name}.
+- introduction (ALL fields MUST be complete, well-reasoned full sentences in ${loc.name}; leave ZERO fields blank or cut short!):
+  - relevance: relevance & urgency of the topic (130-170 words);
+  - priorResearch: literature & prior scholarly research (domestic and international scholars, 90-130 words);
+  - goal: clear research objective (45-70 words);
+  - tasks: 4-5 specific research objectives/tasks;
+  - object: object of research (20-35 words);
+  - subjectMatter: subject/focus of research (20-35 words);
+  - methods: research methodology description (25-45 words).
+- STRICT RULE: Never write meta-commentary like "N pages" or "prepared by AI", and never cut sentences unfinished.
 `;
           const chunk1Data = (await generateStructuredJson({
             schemaName: 'slaydcanva_academic_chunk1',
             prompt: chunk1Prompt,
-            systemInstruction:
-              `${toneGuide.systemRole} Siz O'zbekiston OTM ilmiy muharririsiz. 1-bosqich uchun mukammal Titul, To'liq Reja va Kirish qismini hech bir maydonni qoldirmasdan JSON shaklida qaytaring.`,
+            systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Generate Stage 1 (Title, Outline, complete Introduction) cleanly in JSON without omitting any field.`,
             responseSchema: ACADEMIC_CHUNK1_SCHEMA,
             thinkingLevel: ThinkingLevel.MEDIUM,
             trace,
           })) as Record<string, unknown>;
           chunk1Data.docKind = docKindValue;
+          if (!chunk1Data.ministryHeader || typeof chunk1Data.ministryHeader !== 'string') {
+            chunk1Data.ministryHeader = loc.defaultMinistry;
+          }
           const aiImgQueries = Array.isArray(chunk1Data.imageQueries)
             ? (chunk1Data.imageQueries as unknown[]).map((q) => String(q || '').trim()).filter(Boolean)
             : [];
@@ -3418,36 +3835,37 @@ ${isEssay ? '- abstract: 70-100 so‘zlik annotatsiya; keywords: 5-7 ta ilmiy ka
 
         if (wordChunk === 2) {
           const chunk2TargetDesc = isEssay
-            ? 'I qism (1.1 va 1.2 bo‘limlar: Nazariy asos va metodologiya). Har bir bo‘limda 3-4 ta 90-130 so‘zli chuqur xatboshi yoz.'
+            ? `${p1Code} (sections 1.1 and 1.2: Theoretical framework & methodology). Write 3-4 deep paragraphs (90-130 words each) per section.`
             : chaptersTarget === 4
-              ? 'I BOB (1.1, 1.2) va II BOB (2.1, 2.2) ni TO‘LIQ yoz. Har bir paragrafda 3 ta 90-130 so‘zli chuqur akademik xatboshi bo‘lsin.'
+              ? `Write ${ch1Code} (1.1, 1.2) and ${ch2Code} (2.1, 2.2) in FULL. Write 3 deep scholarly paragraphs (90-130 words each) per section.`
               : chaptersTarget === 3
-                ? 'I BOB (1.1, 1.2 to‘liq) va II BOB ning 2.1-paragrafini yoz (kod: "II BOB", section code: "2.1"). Har bir paragrafda 3-4 ta 90-130 so‘zli chuqur xatboshi yoz.'
-                : 'I BOB (1.1, 1.2, 1.3 — jami 3 ta paragraf) ni TO‘LIQ yoz. Har bir paragrafda 3-4 ta 90-140 so‘zli chuqur akademik xatboshi (paragraphs) bo‘lsin.';
+                ? `Write ${ch1Code} (1.1, 1.2 in full) and section 2.1 of ${ch2Code} (chapter code: "${ch2Code}", section code: "2.1"). Write 3-4 paragraphs (90-130 words each) per section.`
+                : `Write ${ch1Code} (sections 1.1, 1.2, 1.3 — 3 sections total) in FULL. Write 3-4 rich academic paragraphs (90-140 words each) per section.`;
 
           const chunk2Prompt = `
-Ish turi: ${workLabel}
-Asosiy sarlavha: "${wCtx.title || topic}"
-Qo'shimcha ko'rsatma: "${details || 'Chuqur nazariy va ilmiy tahlil'}"
+Output language: ${loc.name}
+${loc.strictRule}
+Document type: ${workLabel}
+Main title: "${wCtx.title || topic}"
+Additional instructions: "${details || loc.defaultDetailsWord}"
 ${toneGuide.promptRule}
-ISHNING TASDIQLANGAN REJASI (barcha ko'rsatilgan bob va bo'lim kod/nomlariga qat'iy rioya qil):
-${planText || 'I BOB va II BOB'}
-Tadqiqot maqsadi: "${wCtx.introGoal || topic}"
+APPROVED OUTLINE (strictly follow these exact chapter and section codes/titles):
+${planText || `${ch1Code} & ${ch2Code}`}
+Research goal: "${wCtx.introGoal || topic}"
 
-VAZIFA (2/4-BOSQICH — BIRINCHI QISM BOBLARINI TO'LIQ YOZISH):
-Rejadagi tegishli bob va har bir paragrafni hech birini tashlab ketmasdan, dalillarga, atamalarga va ilmiy tahlilga boy qilib TO'LIQ yoz:
+TASK (STAGE 2/4 — FIRST HALF CHAPTERS IN FULL):
+Write every required chapter and section in full scholarly depth strictly in ${loc.name}:
 ${chunk2TargetDesc}
-QAT'IY QOIDALAR:
-- Sof adabiy o'zbek tilida (lotin yozuvida) yoz.
-- Rejadagi section code ("1.1", "1.2", "1.3" va h.k.) va sarlavhalarni aynan saqla.
-- Har bir paragrafda kamida 3-4 ta to'liq, mantiqan tugallangan xatboshi (har biri 5-7 ta to'liq gap, 90-140 so'z) bo'lsin.
-- Gaplarni yarim chala qoldirma, "..." yoki umumiy yuzaki iboralar bilan cheklanma — har bir fikrni ilmiy dalil va xulosa bilan yakunla.
+STRICT RULES:
+- Write exclusively in clean, grammatically accurate ${loc.name}.
+- Preserve the exact section codes ("1.1", "1.2", "1.3", etc.) and titles from the outline.
+- Each section MUST contain 3-4 complete, coherent paragraphs (5-7 full sentences, 90-140 words per paragraph).
+- Never truncate mid-sentence or use "..." filler; conclude every argument with clear evidence and reasoning.
 `;
           const chunk2Data = (await generateStructuredJson({
             schemaName: 'slaydcanva_academic_chunk_chapters',
             prompt: chunk2Prompt,
-            systemInstruction:
-              `${toneGuide.systemRole} Siz ilmiy tadqiqot muallifisiz. Kirish va rejaga tayangan holda 2-bosqich boblarini to'liq, chuqur va uzluksiz matn bilan JSON shaklida yozing.`,
+            systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Write Stage 2 chapters in full, continuous scholarly prose and return valid JSON only.`,
             responseSchema: ACADEMIC_CHUNK_CHAPTERS_SCHEMA,
             thinkingLevel: ThinkingLevel.MEDIUM,
             trace,
@@ -3459,37 +3877,38 @@ QAT'IY QOIDALAR:
         if (wordChunk === 3) {
           const chunk3TargetDesc = isEssay
             ? chaptersTarget === 2
-              ? 'II qism (2.1 va 2.2 bo‘limlar: Amaliy tahlil, natijalar va muhokama). Har bir bo‘limda 3-4 ta 90-130 so‘zli xatboshi yoz.'
-              : 'I qismning 1.3-bo‘limi (Natijalar va muhokama) ni 3-4 ta 95-135 so‘zli xatboshi bilan yoz.'
+              ? `${p2Code} (sections 2.1 and 2.2: Empirical analysis, results & discussion). Write 3-4 paragraphs (90-130 words each) per section.`
+              : `Section 1.3 of ${p1Code} (Results & discussion) with 3-4 paragraphs (95-135 words each).`
             : chaptersTarget === 4
-              ? 'III BOB (3.1, 3.2) va IV BOB (4.1, 4.2) ni TO‘LIQ yoz. Har bir paragrafda 3 ta 90-125 so‘zli amaliy tahlil va tavsiya xatboshisi bo‘lsin.'
+              ? `Write ${ch3Code} (3.1, 3.2) and ${ch4Code} (4.1, 4.2) in FULL. Write 3 analytical & practical paragraphs (90-125 words each) per section.`
               : chaptersTarget === 3
-                ? 'II BOB ning davomi — 2.2-paragraf (kod: "II BOB", section code: "2.2") hamda III BOB (3.1, 3.2 to‘liq) ni yoz. Har bir paragrafda 3-4 ta 90-130 so‘zli amaliy tahlil xatboshisi yoz.'
-                : 'II BOB (2.1, 2.2, 2.3 — jami 3 ta paragraf) ni TO‘LIQ yoz. I bobning mantiqiy davomi sifatida amaliy tahlil, statistik/qiyosiy misollar va muammo yechimlarini yoz (har paragrafda 3-4 ta 90-140 so‘zli xatboshi).';
+                ? `Continue ${ch2Code} with section 2.2 (chapter code: "${ch2Code}", section code: "2.2") PLUS ${ch3Code} (3.1, 3.2 in full). Write 3-4 paragraphs (90-130 words each) per section.`
+                : `Write ${ch2Code} (2.1, 2.2, 2.3 — 3 sections total) in FULL as the logical continuation of Chapter I, featuring applied analysis, comparative/statistical evidence, and actionable solutions (3-4 paragraphs, 90-140 words each per section).`;
 
           const chunk3Prompt = `
-Ish turi: ${workLabel}
-Asosiy sarlavha: "${wCtx.title || topic}"
+Output language: ${loc.name}
+${loc.strictRule}
+Document type: ${workLabel}
+Main title: "${wCtx.title || topic}"
 ${toneGuide.promptRule}
-ISHNING TASDIQLANGAN REJASI (qolgan bob va paragraflarning barchasini aynan code va title bilan qamrab ol):
-${planText || 'Davomiy boblar'}
+APPROVED OUTLINE (cover all remaining chapters & sections with exact codes/titles):
+${planText || 'Remaining chapters'}
 
-OLDINGI BOSQICHDA YOZILGAN QISM (takrorlama, bevosita DAVOMIDAN ma'noli qilib ula!):
+ALREADY WRITTEN IN PREVIOUS STAGE (do NOT repeat; continue seamlessly!):
 ${prevChaptersText}
 
-VAZIFA (3/4-BOSQICH — DAVOMIY BOBLAR VA AMALIY TAHLIL):
-Yuqoridagi boblarning uzviy va mantiqiy DAVOMI sifatida ushbu qismning BARCHA paragraflarini to'liq yoz:
+TASK (STAGE 3/4 — REMAINING CHAPTERS & APPLIED ANALYSIS):
+Write ALL remaining sections of this part in full depth strictly in ${loc.name}:
 ${chunk3TargetDesc}
-QAT'IY QOIDALAR:
-- Oldingi boblardagi jumlalarni takrorlama — fikrni mantiqan rivojlantirib, amaliy tahlil, O'zbekiston va jahon tajribasi, muammolar va yechimlar bilan boyit.
-- Har bir paragrafda kamida 3-4 ta to'liq xatboshi (har biri 5-7 ta to'liq gap, 90-140 so'z) bo'lsin; gaplarni yarim yo'lda kesib qo'yma.
-- Sof adabiy o'zbek tilida (lotin yozuvida) yoz.
+STRICT RULES:
+- Never repeat sentences from prior chapters; advance the argument with applied analysis, international & local benchmarks, challenges, and concrete solutions.
+- Each section MUST contain 3-4 complete paragraphs (5-7 full sentences, 90-140 words each); never end mid-sentence.
+- Write cleanly and error-free in ${loc.name}.
 `;
           const chunk3Data = (await generateStructuredJson({
             schemaName: 'slaydcanva_academic_chunk_chapters',
             prompt: chunk3Prompt,
-            systemInstruction:
-              `${toneGuide.systemRole} Oldingi boblar mazmuniga mantiqan bog'langan holda keyingi boblarni to'liq, chuqur va tugallangan ilmiy matn bilan JSON shaklida davom ettiring.`,
+            systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Seamlessly continue prior chapters with complete, well-argued scholarly prose in JSON.`,
             responseSchema: ACADEMIC_CHUNK_CHAPTERS_SCHEMA,
             thinkingLevel: ThinkingLevel.MEDIUM,
             trace,
@@ -3500,23 +3919,24 @@ QAT'IY QOIDALAR:
 
         if (wordChunk === 4) {
           const chunk4Prompt = `
-Ish turi: ${workLabel}
-Asosiy sarlavha: "${wCtx.title || topic}"
+Output language: ${loc.name}
+${loc.strictRule}
+Document type: ${workLabel}
+Main title: "${wCtx.title || topic}"
 ${toneGuide.promptRule}
-ISHNING REJASI VA YOZILGAN BOBLARI:
+OUTLINE AND CHAPTERS WRITTEN SO FAR:
 ${prevChaptersText || planText || topic}
 
-VAZIFA (4/4-BOSQICH — TAHLILIY JADVAL, YAKUNIY XULOSA VA ADABIYOTLAR):
-Barcha boblarning umumiy mantiqiy yakuni sifatida quyidagi 3 qismning BARCHASINI to'liq yarat:
-1) comparisonTable: mavzuga doir 3-4 ustunli, 4-5 qatorli aniq qiyosiy yoki statistik tahlil jadvali (caption: "1-jadval. ..."; har bir katakda mazmunli qiymat bo'lsin).
-2) conclusion: 4-5 ta teran, har biri 85-120 so'zli yakuniy ilmiy xulosa va amaliy takliflar paragrafi (oldingi barcha boblar natijalarini sintez qilsin, yarim qolmasin).
-3) references: ${isCourse ? '12-14 ta' : isEssay ? '7-9 ta' : '10-12 ta'} O'zDST standartidagi haqiqiy ilmiy adabiyot (qonunlar, farmonlar, darsliklar, monografiyalar, ilmiy maqolalar; muallif, asar nomi, nashriyot, yil).
+TASK (STAGE 4/4 — ANALYTICAL TABLE, CONCLUSION & REFERENCES):
+Synthesize all chapters into the following 3 complete sections strictly in ${loc.name}:
+1) comparisonTable: a relevant 3-4 column, 4-5 row comparative or statistical analysis table (caption starting with "${loc.tablePrefix} ..."; every cell meaningfully populated).
+2) conclusion: 4-5 insightful concluding & recommendation paragraphs (85-120 words each), synthesizing findings from every chapter cleanly with complete sentences.
+3) references: ${isCourse ? '12-14' : isEssay ? '7-9' : '10-12'} authentic scholarly references (laws, monographs, textbooks, journal articles; author, title, publisher, year) formatted properly for ${loc.name} academic standards.
 `;
           const chunk4Data = (await generateStructuredJson({
             schemaName: 'slaydcanva_academic_chunk4',
             prompt: chunk4Prompt,
-            systemInstruction:
-              `${toneGuide.systemRole} Butun ishni mantiqan yakunlovchi tahliliy jadval, keng Xulosa va O'zDST Adabiyotlar ro'yxatini to'liq JSON shaklida qaytaring.`,
+            systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Generate the final analytical table, deep Conclusion, and scholarly References list in valid JSON only.`,
             responseSchema: ACADEMIC_CHUNK4_SCHEMA,
             thinkingLevel: ThinkingLevel.MEDIUM,
             trace,
@@ -3529,74 +3949,66 @@ Barcha boblarning umumiy mantiqiy yakuni sifatida quyidagi 3 qismning BARCHASINI
 
       const structureRules = isCourse
         ? `
-- Bu O'zbekiston OTM davlat standarti darajasidagi KURS ISHI.
-- introduction:
-  - relevance: mavzuning dolzarbligi (100-140 so'z, jiddiy ilmiy asos);
-  - priorResearch: muammoning o'rganilganlik darajasi (mahalliy va xorijiy olimlar/tadqiqotchilar nuqtai nazari, 70-100 so'z);
-  - goal: tadqiqotning aniq ilmiy maqsadi (35-55 so'z);
-  - tasks: 4-5 ta aniq belgilangan ilmiy vazifa;
-  - object: tadqiqot obyekti;
-  - subjectMatter: tadqiqot predmeti;
-  - methods: qo'llanilgan metodlar (tizimli tahlil, qiyosiy tahlil, statistik va h.k.).
-- chapters: ANIQ ${chaptersTarget} ta bob (I BOB Nazariy-metodologik asoslar, II BOB Amaliy tahlil va empirik natijalar, III BOB Takomillashtirish yo'nalishlari va tavsiyalar). Har bir bobda 2 tadan paragraf (1.1, 1.2, 2.1, 2.2...). Har bir paragrafda kamida 3 ta chuqur, mazmunli, har biri 70-110 so'zli akademik xatboshi (paragraphs) bo'lsin.
-- comparisonTable: albatta mavzuga doir 3-4 ustunli, 4-5 qatorli qiyosiy yoki statistik tahlil jadvali ber (caption: "1-jadval. ...").
-- conclusion: 3-4 ta yakuniy ilmiy xulosa va amaliy takliflar paragrafi.
-- references: kamida 12 ta O'zDST tartibidagi haqiqiy ilmiy adabiyot (qonunlar/farmonlar, darslik/monografiyalar, ilmiy maqolalar, ishonchli manbalar).
+- Document tier: University state-standard ${wLabels.course}.
+- introduction: relevance (100-140 words), priorResearch (70-100 words), goal (35-55 words), tasks (4-5 items), object, subjectMatter, methods.
+- chapters: EXACTLY ${chaptersTarget} chapters (${ch1Code} Theory & methodology, ${ch2Code} Empirical analysis, ${ch3Code} Improvement directions & recommendations). Each chapter has 2 sections (1.1, 1.2, ...), each with >=3 paragraphs (70-110 words each).
+- comparisonTable: 3-4 columns, 4-5 rows analytical table (caption starting with "${loc.tablePrefix} ...").
+- conclusion: 3-4 synthesis & recommendation paragraphs.
+- references: >=12 credible academic sources (monographs, peer-reviewed papers, official standards).
 `
         : isEssay
           ? `
-- Bu ${workLabel} formatidagi professional matn.
-- abstract: 60-90 so'zlik ilmiy annotatsiya (IMRAD/tezis uchun).
-- keywords: 5-7 ta ilmiy kalit so'z.
-- introduction: dolzarblik (80-110 so'z), asosiy tezis/maqsad (goal), 3 ta vazifa (tasks), metodologiya (methods).
-- chapters: ${chaptersTarget === 2 ? '2 ta kengaytirilgan qism (I qism: Metodologiya va nazariy asos; II qism: Natijalar va muhokama)' : '1 ta asosiy qism (2-3 ta tahliliy bo‘lim: Nazariy tahlil, Asosiy natijalar va Muhokama)'}. Har bir bo‘limda 2-3 ta 65-95 so'zli kuchli dalillangan paragraf bo‘lsin.
-- comparisonTable: agar mavzuga foydali bo'lsa qisqa qiyosiy jadval ber (3 ustun, 3-4 qator).
-- conclusion: 2-3 ta sintez va xulosa xatboshisi.
-- references: 6-8 ta ilmiy maqola va monografiya manbasi.
+- Document tier: Professional ${workLabel}.
+- abstract: 60-90 word scholarly abstract; keywords: 5-7 scholarly keywords.
+- introduction: relevance (80-110 words), goal, 3 tasks, methods.
+- chapters: ${chaptersTarget === 2 ? `2 parts (${p1Code}: Framework; ${p2Code}: Results & discussion)` : `1 main part (2-3 analytical sections)`}, each section having 2-3 evidence-backed paragraphs (65-95 words each).
+- comparisonTable: concise 3-column, 3-4 row comparison table if helpful (caption starting with "${loc.tablePrefix} ...").
+- conclusion: 2-3 synthesis paragraphs.
+- references: 6-8 peer-reviewed papers & monographs.
 `
           : `
-- Bu O'zbekiston OTM talablariga to'liq mos MUSTAQIL ISH (REFERAT).
-- introduction:
-  - relevance: mavzuning dolzarbligi (80-120 so'z);
-  - priorResearch: mavzu yuzasidan asosiy ilmiy qarashlar (50-80 so'z);
-  - goal: ishning asosiy maqsadi;
-  - tasks: 3-4 ta aniq vazifa;
-  - methods: tahlil usullari.
-- chapters: ANIQ ${chaptersTarget} ta bob. Har bir bobda 2 tadan paragraf (1.1, 1.2, 2.1, 2.2...). Har bir paragrafda 2-3 ta 65-95 so'zli teran ilmiy xatboshi yoz.
-- comparisonTable: mavzuga doir 3 ustunli, 3-4 qatorli tahliliy jadval (caption: "1-jadval. ...").
-- conclusion: 2-3 ta umumlashtiruvchi xulosa va taklif paragrafi.
-- references: kamida 8 ta haqiqiy o'zbek va jahon ilmiy adabiyoti (muallif, asar nomi, shahar/nashriyot, yil).
+- Document tier: Standard university ${wLabels.independent}.
+- introduction: relevance (80-120 words), priorResearch (50-80 words), goal, 3-4 tasks, methods.
+- chapters: EXACTLY ${chaptersTarget} chapters, each with 2 sections (1.1, 1.2, ...), each with 2-3 scholarly paragraphs (65-95 words each).
+- comparisonTable: 3-column, 3-4 row analytical table (caption starting with "${loc.tablePrefix} ...").
+- conclusion: 2-3 concluding & recommendation paragraphs.
+- references: >=8 credible local and international scholarly works (author, title, city/publisher, year).
 `;
 
       const prompt = `
-Ish turi: ${workLabel}
-Mavzu: "${topic}"
-Ta'lim muassasasi: "${institution || "Oliy ta'lim muassasasi"}"
-${facultyText ? `Fakultet: "${facultyText}"` : ''}
-${deptText ? `Kafedra: "${deptText}"` : ''}
-Fan nomi: "${subject || "Asosiy fan"}"
-Qo'shimcha ko'rsatma: "${details || "O'zbekiston OTM akademik standartlariga mos chuqur tahliliy ish tayyorla"}"
+Output language: ${loc.name}
+${loc.strictRule}
+Document type: ${workLabel}
+Topic: "${topic}"
+Institution: "${institution || loc.defaultInstitution}"
+${facultyText ? `Faculty: "${facultyText}"` : ''}
+${deptText ? `Department: "${deptText}"` : ''}
+Subject: "${subject || loc.defaultSubject}"
+Additional instructions: "${details || loc.defaultDetailsWord}"
 ${toneGuide.promptRule}
 
-VAZIFA: "${topic}" mavzusida sof adabiy o'zbek tilida (lotin yozuvida: o', g', sh, ch) jiddiy, ilmiy asoslangan, haqiqiy atamalar, dalillar va tahlillarga boy ${workLabel} matnini JSON ko'rinishida yarat.
+TASK: Write a rigorous, publication-grade ${workLabel} on "${topic}" strictly in ${loc.name} as valid JSON.
 ${structureRules}
-QAT'IY QOIDALAR:
-- Hech qayerda "N ta sahifa/slayd qilindi", "AI tomonidan tayyorlandi" yoki bo'sh kirish so'zlarini yozma.
-- Barcha atamalar, olimlar va manbalar mavzuga haqiqatan tegishli va jiddiy bo'lsin.
-- planOutline massivida bob va paragraflar ro'yxatini tartibli ber.
+STRICT RULES:
+- Set ministryHeader to "${loc.defaultMinistry}".
+- Write imageQueries as 3 concrete English photographic search terms (ALWAYS in English).
+- Never mention page count or AI generation anywhere in the text.
+- Populate planOutline cleanly with matching chapter and section codes/titles in ${loc.name}.
 `;
 
       const data = (await generateStructuredJson({
         schemaName: 'slaydcanva_academic_doc',
         prompt,
-        systemInstruction:
-          `${toneGuide.systemRole} Siz O'zbekiston oliy ta'lim muassasalari (O'zDST) ilmiy ishlari bo'yicha katta ilmiy muharrirsiz. Faqat so'ralgan JSON sxemasida mukammal, chuqur va imloviy toza o'zbekcha akademik ish qaytaring.`,
+        systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Return valid JSON strictly matching the academic document schema.`,
         responseSchema: ACADEMIC_DOC_RESPONSE_SCHEMA,
         thinkingLevel: ThinkingLevel.MEDIUM,
         trace,
       })) as Record<string, unknown>;
 
       data.docKind = docKindValue;
+      if (!data.ministryHeader || typeof data.ministryHeader !== 'string') {
+        data.ministryHeader = loc.defaultMinistry;
+      }
       data.references = normalizeReferenceList(data.references);
       const docImgQueries = Array.isArray(data.imageQueries)
         ? (data.imageQueries as unknown[]).map((q) => String(q || '').trim()).filter(Boolean)
@@ -9402,16 +9814,16 @@ app.post('/api/telegram/send-document', async (req, res) => {
 
 function buildMainBotKeyboard(webAppUrl: string, staffLoginUrl?: string) {
   const rows: Array<Array<Record<string, unknown>>> = [
-    [{ text: "🚀 Ilovani ochish (Mini App)", web_app: { url: webAppUrl } }],
+    [{ text: '✨ Slayd va Hujjat Yaratish', web_app: { url: webAppUrl } }],
     [
-      { text: '📁 Fayllar va Amaliyotlar', callback_data: 'menu:files' },
-      { text: '💰 Balans va Tarix', callback_data: 'menu:balance' },
+      { text: '📂 Tayyor fayllarim', callback_data: 'menu:files' },
+      { text: "💳 Hisobim va To'lov", callback_data: 'menu:balance' },
     ],
     [
-      { text: "💳 Balans to'ldirish", callback_data: 'menu:topup' },
-      { text: '🎁 Promokod va Referal', callback_data: 'menu:referral' },
+      { text: '❓ Qanday ishlaydi?', callback_data: 'menu:help' },
+      { text: '🎁 Bonus va Taklif', callback_data: 'menu:referral' },
     ],
-    [{ text: '🎧 Support va Yordam', callback_data: 'menu:support' }],
+    [{ text: '💬 Adminga yozish', callback_data: 'menu:support' }],
   ];
   if (staffLoginUrl) {
     rows.push([{ text: '🔐 Xodim / Admin Web kirish', url: staffLoginUrl }]);
@@ -9422,9 +9834,10 @@ function buildMainBotKeyboard(webAppUrl: string, staffLoginUrl?: string) {
 function buildBotReplyKeyboard(webAppUrl: string) {
   return {
     keyboard: [
-      [{ text: '🚀 Ilovani ochish', web_app: { url: webAppUrl } }],
-      [{ text: '📁 Fayllar va Amaliyotlar' }, { text: "💳 Balans va To'ldirish" }],
-      [{ text: '🎁 Promokod va Referal' }, { text: '🎧 Support va Yordam' }],
+      [{ text: '✨ Slayd va Hujjat Yaratish', web_app: { url: webAppUrl } }],
+      [{ text: '📂 Tayyor fayllarim' }, { text: "💳 Hisobim va To'lov" }],
+      [{ text: '❓ Qanday ishlaydi?' }, { text: '🎁 Bonus va Taklif' }],
+      [{ text: '💬 Adminga yozish' }],
     ],
     resize_keyboard: true,
     is_persistent: true,
@@ -9447,9 +9860,23 @@ function buildTopUpBotKeyboard() {
   };
 }
 
+function formatBotHelpMessage(): string {
+  return (
+    `❓ <b>Botdan foydalanish — judayam oson!</b>\n\n` +
+    `<b>1-qadam:</b> Pastdagi <b>«✨ Slayd va Hujjat Yaratish»</b> tugmasini bosing.\n` +
+    `<b>2-qadam:</b> Kerakli ishni tanlang:\n` +
+    `   • 📊 <b>Taqdimot (Slayd)</b> — mavzu rasmlari bilan chiroyli slaydlar\n` +
+    `   • 📄 <b>Mustaqil ish / Kurs ishi / Maqola</b> — tayyor Word hujjat\n` +
+    `   • 📓 <b>Tikilgan Daftar / Infografika</b> — tayyor PDF / rasm\n` +
+    `<b>3-qadam:</b> Tilni (O'zbek, Rus, Ingliz yoki Turk) tanlang, mavzuni yozing va <b>«Yaratish»</b> tugmasini bosing.\n\n` +
+    `📎 Tayyor faylingiz shu Telegram chatga avtomatik keladi va <b>«📂 Tayyor fayllarim»</b> bo'limida saqlanib qoladi.\n` +
+    `💳 Hisobni to'ldirish uchun <b>«💳 Hisobim va To'lov»</b> tugmasini bosing.`
+  );
+}
+
 function formatBotHistoryMessage(account: TgUserAccount): string {
   if (!account.transactions.length) {
-    return "📜 <b>Amaliyotlar tarixi</b>\n\nHozircha amaliyotlar mavjud emas.";
+    return "📜 <b>To'lov va xarajatlar tarixi</b>\n\nHozircha amaliyotlar yo'q.";
   }
   const rows = account.transactions.slice(0, 10).map((tx, idx) => {
     const sign = tx.amount < 0 ? '-' : '+';
@@ -9457,8 +9884,8 @@ function formatBotHistoryMessage(account: TgUserAccount): string {
     return `${idx + 1}. <b>${escapeTgHtml(tx.title)}</b>\n    ${sign}${escapeTgHtml(amt)} · ${escapeTgHtml(tx.method)} · ${escapeTgHtml(tx.date)}`;
   });
   return (
-    `📜 <b>Oxirgi amaliyotlar tarixi</b>\n` +
-    `💰 Joriy balans: <b>${escapeTgHtml(formatSomServer(account.balance))}</b>\n\n` +
+    `📜 <b>Oxirgi harakatlaringiz</b>\n` +
+    `💰 Hozirgi hisobingiz: <b>${escapeTgHtml(formatSomServer(account.balance))}</b>\n\n` +
     rows.join('\n\n')
   );
 }
@@ -9470,23 +9897,23 @@ async function formatBotFilesMessage(telegramId: string): Promise<string> {
   ]);
   const files = dbFiles || (await kvGet<DbUserFileRecord[]>(`user_files:${telegramId}`)) || [];
   const projects = dbProjects || [];
-  const lines: string[] = [`📁 <b>Telegramdagi Fayllar va Loyihalaringiz</b>\n`];
+  const lines: string[] = [`📂 <b>Sizning tayyor fayllaringiz</b>\n`];
   if (files.length > 0) {
-    lines.push(`📎 <b>Saqlangan fayllar (${files.length} ta):</b>`);
+    lines.push(`📎 <b>Chatga yuborilgan fayllar (${files.length} ta):</b>`);
     files.slice(0, 6).forEach((f, idx) => {
       const kb = Math.max(1, Math.round(f.sizeBytes / 1024));
       lines.push(`${idx + 1}. <b>${escapeTgHtml(f.fileName)}</b> (${f.format.toUpperCase()} · ${kb} KB)`);
     });
   } else {
-    lines.push('📎 Hozircha Telegramga eksport qilingan fayllar yo‘q.');
+    lines.push("📎 Hali tayyor fayl yaratmagansiz. «✨ Slayd va Hujjat Yaratish» tugmasi orqali boshlang!");
   }
   if (projects.length > 0) {
-    lines.push(`\n🗂 <b>Bulutdagi loyihalar (${projects.length} ta):</b>`);
+    lines.push(`\n🗂 <b>Saqlangan loyihalar (${projects.length} ta):</b>`);
     projects.slice(0, 5).forEach((p, idx) => {
       lines.push(`${idx + 1}. <b>${escapeTgHtml(p.title)}</b> (${p.mode.toUpperCase()})`);
     });
   }
-  lines.push(`\nIlovani ochib barcha fayl va amaliyotlarni boshqarishingiz mumkin.`);
+  lines.push(`\nBarcha fayllarni pastdagi «✨ Slayd va Hujjat Yaratish» tugmasi orqali ochib yuklab olishingiz mumkin.`);
   return lines.join('\n');
 }
 
@@ -9625,13 +10052,19 @@ app.post('/api/telegram/webhook', async (req, res) => {
           await telegramApi('sendMessage', {
             chat_id: cid,
             text:
-              `👋 <b>SlaydCanva AI Studiya</b>\n\n` +
-              `💰 Balansingiz: <b>${escapeTgHtml(formatSomServer(account.balance))}</b>\n\n` +
-              `1️⃣ <b>AI Taqdimotlar</b> — 5 dan 30 sahifagacha professional PPTX\n` +
-              `2️⃣ <b>Tikilgan Daftar & Infografika</b> — tayyor PDF/PNG dizaynlar\n` +
-              `3️⃣ <b>Telegram Fayl Arxivi</b> — barcha hujjatlar chatda saqlanadi\n` +
-              `4️⃣ <b>Promokod & Referal</b> — bonuslar jamg'aring\n` +
-              `5️⃣ <b>24/7 Support</b> — tezkor yordam va jonli chat`,
+              `👋 <b>SlaydCanva AI — Tezkor Taqdimot va Hujjatlar</b>\n\n` +
+              `💰 Hisobingiz: <b>${escapeTgHtml(formatSomServer(account.balance))}</b>\n\n` +
+              `1️⃣ Pastdagi <b>«✨ Slayd va Hujjat Yaratish»</b> tugmasini bosing.\n` +
+              `2️⃣ Slayd, Mustaqil ish, Kurs ishi yoki Daftarni tanlang.\n` +
+              `3️⃣ Tilni tanlab mavzuni yozing — tayyor fayl darhol shu yerga keladi!`,
+            parse_mode: 'HTML',
+            reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
+          });
+        } else if (data === 'menu:help') {
+          await telegramApi('answerCallbackQuery', { callback_query_id: cqId });
+          await telegramApi('sendMessage', {
+            chat_id: cid,
+            text: formatBotHelpMessage(),
             parse_mode: 'HTML',
             reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
           });
@@ -9650,10 +10083,10 @@ app.post('/api/telegram/webhook', async (req, res) => {
           await telegramApi('sendMessage', {
             chat_id: cid,
             text:
-              `🎧 <b>SlaydCanva Support va Yordam</b>\n\n` +
-              `👨‍💻 Mas'ul mutaxassis: <b>${escapeTgHtml(agent.firstName)}</b> (${escapeTgHtml(agent.roleTitle)})\n` +
-              `📬 Telegram aloqa: ${escapeTgHtml(tgLink)}\n\n` +
-              `Savol yoki muammoingizni shu chatga oddiy xabar sifatida yozib yuboring (yoki <code>/support Savol matni</code>) — xabaringiz darhol Support Inbox'ga tushadi!`,
+              `💬 <b>Admin va Yordam</b>\n\n` +
+              `👨‍💻 Mutaxassis: <b>${escapeTgHtml(agent.firstName)}</b>\n` +
+              `📬 Telegram: ${escapeTgHtml(tgLink)}\n\n` +
+              `Savolingiz bo'lsa, quyidagicha yozib yuboring:\n<code>/support Savolingiz matni</code>\n\nXabaringiz darhol adminga yetib boradi va sizga shu yerda javob yozamiz!`,
             parse_mode: 'HTML',
             reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
           });
@@ -9662,15 +10095,15 @@ app.post('/api/telegram/webhook', async (req, res) => {
           await telegramApi('sendMessage', {
             chat_id: cid,
             text:
-              `💰 <b>Joriy balansingiz:</b> ${escapeTgHtml(formatSomServer(account.balance))}\n` +
-              `🔔 Bildirishnomalar: <b>${account.notifyOnActivity ? 'Yoqilgan' : "O'chirilgan"}</b>\n` +
-              `📎 Tayyor fayllar yuborilishi: <b>${account.autoSendFiles ? 'Yoqilgan' : "O'chirilgan"}</b>`,
+              `💰 <b>Hisobingiz:</b> ${escapeTgHtml(formatSomServer(account.balance))}\n` +
+              `📎 Tayyor faylni chatga yuborish: <b>${account.autoSendFiles ? 'Yoqilgan' : "O'chirilgan"}</b>\n\n` +
+              `Hisobni to'ldirish uchun pastdagi tugmani bosing:`,
             parse_mode: 'HTML',
             reply_markup: {
               inline_keyboard: [
-                [{ text: "💳 Balans to'ldirish", callback_data: 'menu:topup' }],
-                [{ text: '📜 Tarix', callback_data: 'menu:history' }],
-                [{ text: "🚀 Ilovani ochish", web_app: { url: origin } }],
+                [{ text: "💳 Hisobni to'ldirish", callback_data: 'menu:topup' }],
+                [{ text: "📜 To'lovlar tarixi", callback_data: 'menu:history' }],
+                [{ text: '✨ Slayd va Hujjat Yaratish', web_app: { url: origin } }],
               ],
             },
           });
@@ -9679,8 +10112,8 @@ app.post('/api/telegram/webhook', async (req, res) => {
           await telegramApi('sendMessage', {
             chat_id: cid,
             text:
-              `💳 <b>Balansni to'ldirish (TolovGo · UZS)</b>\n\n` +
-              `Quyidagi summalardan birini tanlang yoki <code>/topup 75000</code> shaklida yozing:`,
+              `💳 <b>Hisobni to'ldirish (Click / Payme / Karta)</b>\n\n` +
+              `Pastdagi summalardan birini tanlang yoki o'zingiz xohlagan summani yozing (masalan: <code>/topup 30000</code>):`,
             parse_mode: 'HTML',
             reply_markup: buildTopUpBotKeyboard(),
           });
@@ -9702,10 +10135,10 @@ app.post('/api/telegram/webhook', async (req, res) => {
           await telegramApi('sendMessage', {
             chat_id: cid,
             text:
-              `🤝 <b>Referal dasturi — har bir do'stingiz uchun ${escapeTgHtml(formatSomServer(pricing.referralInviterBonus))}!</b>\n\n` +
-              `👥 Taklif qilgan do'stlaringiz: <b>${account.referralCount || 0} ta</b>\n` +
-              `🔗 Sizning shaxsiy havolangiz:\n<code>${escapeTgHtml(refLink)}</code>\n\n` +
-              `🎁 Promokod ishlatish uchun: <code>/promo KOD</code> yozing yoki Mini App ichidan kiriting.`,
+              `🎁 <b>Do'stingizni taklif qiling — ${escapeTgHtml(formatSomServer(pricing.referralInviterBonus))} bonus oling!</b>\n\n` +
+              `👥 Siz taklif qilganlar: <b>${account.referralCount || 0} kishi</b>\n` +
+              `🔗 Do'stingizga yuborish uchun havola (ustiga bosing — nusxa olinadi):\n<code>${escapeTgHtml(refLink)}</code>\n\n` +
+              `🎟 Promokodingiz bormi? <code>/promo KOD</code> deb yuboring.`,
             parse_mode: 'HTML',
             reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
           });
@@ -9927,19 +10360,17 @@ app.post('/api/telegram/webhook', async (req, res) => {
             `✨ <b>${escapeTgHtml(siteCfg.botWelcomeTitle)}</b>\n\n` +
             `Assalomu alaykum, <b>${greetingName}</b>! 👋\n` +
             bonusLine +
-            `💰 Balans: <b>${escapeTgHtml(formatSomServer(refreshedAccount.balance))}</b>\n\n` +
-            `📌 <b>Qanday ishlaydi (5 qadam):</b>\n` +
-            `1️⃣ Pastdagi <b>«🚀 Ilovani ochish»</b> orqali Mini App'ga kiring.\n` +
-            `2️⃣ Mavzu va sahifalar sonini kiriting — AI tayyor dizayn yaratadi.\n` +
-            `3️⃣ Barcha <b>PPTX / PDF / Word</b> fayllar chatda va «Fayllar»da saqlanadi.\n` +
-            `4️⃣ TolovGo orqali tezkor to'ldiring yoki promokod/referal ishlating.\n` +
-            `5️⃣ Savol tug'ilsa — shu botga yozing, Support darhol javob beradi.`;
+            `💰 Hisobingiz: <b>${escapeTgHtml(formatSomServer(refreshedAccount.balance))}</b>\n\n` +
+            `<b>Qanday foydalaniladi (3 ta oson qadam):</b>\n` +
+            `1️⃣ Pastdagi <b>«✨ Slayd va Hujjat Yaratish»</b> tugmasini bosing.\n` +
+            `2️⃣ Slayd, Mustaqil ish, Kurs ishi yoki Daftardan birini tanlang.\n` +
+            `3️⃣ Tilni tanlab mavzuni yozing — tayyor fayl darhol shu yerga tushadi!`;
 
           await telegramSendWelcomePhoto(cid, caption, buildMainBotKeyboard(origin, staffLoginUrl));
           await telegramApi('sendMessage', {
             chat_id: cid,
             text:
-              `👇 Quyidagi <b>5 ta tezkor tugma</b> orqali ilovani oching yoki funksiyalarni boshqaring:` +
+              `👇 Boshlash uchun pastdagi <b>«✨ Slayd va Hujjat Yaratish»</b> tugmasini bosing.` +
               (staffLoginUrl ? `\n\n🔐 Xodim/Admin paneli kirish havolasi yuqoridagi tugmada tayyor.` : ''),
             parse_mode: 'HTML',
             reply_markup: buildBotReplyKeyboard(origin),
@@ -9958,51 +10389,75 @@ app.post('/api/telegram/webhook', async (req, res) => {
               return;
             }
           }
-          if (text === '📁 Fayllar va Amaliyotlar' || cmd === '/files') {
-          await telegramApi('sendMessage', {
-            chat_id: cid,
-            text: await formatBotFilesMessage(tid),
-            parse_mode: 'HTML',
-            reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
-          });
-        } else if (text === "💳 Balans va To'ldirish" || cmd === '/balance') {
-          await telegramApi('sendMessage', {
-            chat_id: cid,
-            text:
-              `💰 <b>Joriy balansingiz:</b> ${escapeTgHtml(formatSomServer(account.balance))}\n\n` +
-              `TolovGo orqali tez to'ldirish uchun summani tanlang yoki <code>/topup 50000</code> yozing:`,
-            parse_mode: 'HTML',
-            reply_markup: buildTopUpBotKeyboard(),
-          });
-        } else if (text === '🎁 Promokod va Referal' || cmd === '/referral' || cmd === '/ref') {
-          const botUsername = await resolveTelegramBotUsername();
-          const refLink = botUsername
-            ? `https://t.me/${botUsername}?start=ref_${tid}`
-            : origin;
-          await telegramApi('sendMessage', {
-            chat_id: cid,
-            text:
-              `🎁 <b>Promokod va Referal Dasturi</b>\n\n` +
-              `👥 Taklif qilgan do'stlaringiz: <b>${account.referralCount || 0} ta</b>\n` +
-              `💵 Har bir yangi do'st uchun: <b>+${escapeTgHtml(formatSomServer(pricing.referralInviterBonus))}</b>\n` +
-              `🔗 Referal havolangiz:\n<code>${escapeTgHtml(refLink)}</code>\n\n` +
-              `🎟 Promokodingiz bormi? <code>/promo KOD</code> shaklida yuboring yoki ilova ichidan faollashtiring!`,
-            parse_mode: 'HTML',
-            reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
-          });
-        } else if (text === '🎧 Support va Yordam' || cmd === '/support_info') {
-          const agent = await resolveDefaultSupportAgent();
-          const tgLink = agent.username ? `@${agent.username}` : `@${siteCfg.supportUsername}`;
-          await telegramApi('sendMessage', {
-            chat_id: cid,
-            text:
-              `🎧 <b>SlaydCanva Rasmiy Support</b>\n\n` +
-              `👨‍💻 Mutaxassis: <b>${escapeTgHtml(agent.firstName)}</b> (${escapeTgHtml(agent.roleTitle)})\n` +
-              `📬 Telegram: ${escapeTgHtml(tgLink)}\n\n` +
-              `Murojaatingizni to'g'ridan-to'g'ri shu chatga yozib yuboring — xabaringiz Support Inbox tizimiga yetkaziladi va mutaxassisimiz javob beradi.`,
-            parse_mode: 'HTML',
-            reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
-          });
+          if (
+            text === '📂 Tayyor fayllarim' ||
+            text === '📁 Fayllar va Amaliyotlar' ||
+            cmd === '/files'
+          ) {
+            await telegramApi('sendMessage', {
+              chat_id: cid,
+              text: await formatBotFilesMessage(tid),
+              parse_mode: 'HTML',
+              reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
+            });
+          } else if (
+            text === "💳 Hisobim va To'lov" ||
+            text === "💳 Balans va To'ldirish" ||
+            cmd === '/balance'
+          ) {
+            await telegramApi('sendMessage', {
+              chat_id: cid,
+              text:
+                `💰 <b>Hisobingiz:</b> ${escapeTgHtml(formatSomServer(account.balance))}\n\n` +
+                `Hisobni to'ldirish uchun pastdagi summadan tanlang (yoki <code>/topup 50000</code> deb yozing):`,
+              parse_mode: 'HTML',
+              reply_markup: buildTopUpBotKeyboard(),
+            });
+          } else if (text === '❓ Qanday ishlaydi?' || cmd === '/help') {
+            await telegramApi('sendMessage', {
+              chat_id: cid,
+              text: formatBotHelpMessage(),
+              parse_mode: 'HTML',
+              reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
+            });
+          } else if (
+            text === '🎁 Bonus va Taklif' ||
+            text === '🎁 Promokod va Referal' ||
+            cmd === '/referral' ||
+            cmd === '/ref'
+          ) {
+            const botUsername = await resolveTelegramBotUsername();
+            const refLink = botUsername
+              ? `https://t.me/${botUsername}?start=ref_${tid}`
+              : origin;
+            await telegramApi('sendMessage', {
+              chat_id: cid,
+              text:
+                `🎁 <b>Bonus va Do'stlarni Taklif Qilish</b>\n\n` +
+                `👥 Taklif qilgan do'stlaringiz: <b>${account.referralCount || 0} kishi</b>\n` +
+                `💵 Har bir yangi do'st uchun bonus: <b>+${escapeTgHtml(formatSomServer(pricing.referralInviterBonus))}</b>\n` +
+                `🔗 Shaxsiy havolangiz:\n<code>${escapeTgHtml(refLink)}</code>\n\n` +
+                `🎟 Promokodingiz bormi? <code>/promo KOD</code> shaklida yuboring.`,
+              parse_mode: 'HTML',
+              reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
+            });
+          } else if (
+            text === '💬 Adminga yozish' ||
+            text === '🎧 Support va Yordam' ||
+            cmd === '/support_info'
+          ) {
+            const agent = await resolveDefaultSupportAgent();
+            const tgLink = agent.username ? `@${agent.username}` : `@${siteCfg.supportUsername}`;
+            await telegramApi('sendMessage', {
+              chat_id: cid,
+              text:
+                `💬 <b>Admin va Yordam Xizmati</b>\n\n` +
+                `👨‍💻 Mutaxassis: <b>${escapeTgHtml(agent.firstName)}</b>\n` +
+                `📬 Telegram: ${escapeTgHtml(tgLink)}\n\n` +
+                `Savol yoki muammoingizni quyidagicha yozib yuboring:\n<code>/support Savolingiz matni</code>\n\nTez orada sizga javob beramiz!`,
+              parse_mode: 'HTML',
+              reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
+            });
         } else if (cmd === '/promo') {
           const rawCode = arg.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
           if (rawCode.length < 3) {
@@ -10155,9 +10610,9 @@ app.post('/api/telegram/webhook', async (req, res) => {
           await telegramApi('sendMessage', {
             chat_id: cid,
             text:
-              `🤖 <b>SlaydCanva Bot</b>\n\n` +
-              `Iltimos, pastdagi menyudan tugmani tanlang yoki Mini App orqali xizmatlardan foydalaning.\n` +
-              `Support bilan bog'lanish uchun: <code>/support Xabaringiz</code>`,
+              `👋 <b>Slayd yoki hujjat yaratmoqchimisiz?</b>\n\n` +
+              `Pastdagi <b>«✨ Slayd va Hujjat Yaratish»</b> tugmasini bosing — o'sha yerda mavzu yozib tayyor fayl olasiz.\n\n` +
+              `❓ Tushunmasangiz <b>«❓ Qanday ishlaydi?»</b> tugmasini bosing, yoki adminga yozish uchun <code>/support Savolingiz</code> deb yuboring.`,
             parse_mode: 'HTML',
             reply_markup: buildMainBotKeyboard(origin, staffLoginUrl),
           });
@@ -10193,12 +10648,13 @@ app.post('/api/admin/telegram/setup-webhook', async (req, res) => {
     }),
     telegramApi('setMyCommands', {
       commands: [
-        { command: 'start', description: "Bosh menyu va Mini Appni ochish" },
-        { command: 'files', description: "Saqlangan fayllar va amaliyotlar" },
-        { command: 'balance', description: "Joriy balans va to'ldirish" },
-        { command: 'promo', description: "Promokod faollashtirish" },
-        { command: 'referral', description: "Referal havola olish" },
-        { command: 'support', description: "Support mutaxassisiga yozish" },
+        { command: 'start', description: 'Boshlash va ilovani ochish' },
+        { command: 'help', description: 'Qanday ishlaydi? (Qo‘llanma)' },
+        { command: 'files', description: 'Tayyor fayllarim' },
+        { command: 'balance', description: "Hisobim va to'lov" },
+        { command: 'promo', description: 'Promokod kiritish' },
+        { command: 'referral', description: "Do'st taklif qilib bonus olish" },
+        { command: 'support', description: 'Adminga savol yozish' },
       ],
     }),
     telegramApi('setChatMenuButton', {
@@ -10267,12 +10723,13 @@ app.all('/api/telegram/setup-webhook', async (req, res) => {
     }),
     telegramApi('setMyCommands', {
       commands: [
-        { command: 'start', description: "Bosh menyu va Mini Appni ochish" },
-        { command: 'files', description: "Saqlangan fayllar va amaliyotlar" },
-        { command: 'balance', description: "Joriy balans va to'ldirish" },
-        { command: 'promo', description: "Promokod faollashtirish" },
-        { command: 'referral', description: "Referal havola olish" },
-        { command: 'support', description: "Support mutaxassisiga yozish" },
+        { command: 'start', description: 'Boshlash va ilovani ochish' },
+        { command: 'help', description: 'Qanday ishlaydi? (Qo‘llanma)' },
+        { command: 'files', description: 'Tayyor fayllarim' },
+        { command: 'balance', description: "Hisobim va to'lov" },
+        { command: 'promo', description: 'Promokod kiritish' },
+        { command: 'referral', description: "Do'st taklif qilib bonus olish" },
+        { command: 'support', description: 'Adminga savol yozish' },
       ],
     }),
     telegramApi('setChatMenuButton', {
