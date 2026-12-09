@@ -275,13 +275,13 @@ const COMPACT_SCHEMA_GUIDES: Record<string, string> = {
   slaydcanva_canvas_design:
     '{"deckTitle":"...","topicImageQueries":["english photo query 1","english photo query 2","english photo query 3"],"slides":[{"title":"...","background":"#0F172A","primaryColor":"#38BDF8","accentColor":"#F59E0B","svgArtwork":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" width=\\"960\\" height=\\"540\\" viewBox=\\"0 0 960 540\\">...</svg>","photoSlot":{"enabled":true,"x":550,"y":110,"width":356,"height":268,"borderRadius":16},"elements":[{"type":"rect|circle|text","x":56,"y":64,"width":450,"height":72,"text":"...","fontSize":32,"fontWeight":"bold","textAlign":"left","color":"#FFFFFF","fill":"rgba(15,23,42,0.78)","stroke":"transparent","borderRadius":12,"shadow":true}]}]}',
   slaydcanva_academic_doc:
-    '{"docKind":"independent_work|course_work|essay_article","title":"...","subtitle":"...","ministryHeader":"...","abstract":"...","keywords":["..."],"imageQueries":["english photo query 1","english photo query 2"],"planOutline":[{"code":"I","title":"..."}],"introduction":{"relevance":"...","priorResearch":"...","goal":"...","tasks":["..."],"object":"...","subjectMatter":"...","methods":"..."},"chapters":[{"code":"I","title":"...","sections":[{"code":"1.1","title":"...","paragraphs":["...","..."]}]}],"comparisonTable":{"caption":"...","headers":["...","...","..."],"rows":[["...","...","..."]]},"conclusion":["..."],"references":["..."]}',
+    '{"docKind":"independent_work|course_work|essay_article","title":"...","subtitle":"...","ministryHeader":"...","abstract":"...","keywords":["..."],"imageQueries":["english photo query 1","english photo query 2"],"planOutline":[{"code":"I","title":"..."}],"introduction":{"relevance":"...","priorResearch":"...","goal":"...","tasks":["..."],"object":"...","subjectMatter":"...","methods":"...","significance":"...","structureOverview":"..."},"chapters":[{"code":"I","title":"...","sections":[{"code":"1.1","title":"...","paragraphs":["...","..."]}],"chapterSummary":"..."}],"comparisonTable":{"caption":"...","headers":["...","...","..."],"rows":[["...","...","..."]]},"conclusion":["..."],"recommendations":["..."],"references":["..."]}',
   slaydcanva_academic_chunk1:
-    '{"docKind":"independent_work|course_work|essay_article","title":"...","subtitle":"...","ministryHeader":"...","abstract":"...","keywords":["..."],"imageQueries":["english photo query 1","english photo query 2"],"planOutline":[{"code":"I","title":"..."},{"code":"1.1","title":"..."}],"introduction":{"relevance":"...","priorResearch":"...","goal":"...","tasks":["..."],"object":"...","subjectMatter":"...","methods":"..."}}',
+    '{"docKind":"independent_work|course_work|essay_article","title":"...","subtitle":"...","ministryHeader":"...","abstract":"...","keywords":["..."],"imageQueries":["english photo query 1","english photo query 2"],"planOutline":[{"code":"I","title":"..."},{"code":"1.1","title":"..."}],"introduction":{"relevance":"...","priorResearch":"...","goal":"...","tasks":["..."],"object":"...","subjectMatter":"...","methods":"...","significance":"...","structureOverview":"..."}}',
   slaydcanva_academic_chunk_chapters:
-    '{"chapters":[{"code":"I","title":"...","sections":[{"code":"1.1","title":"...","paragraphs":["...","...","..."]}]}]}',
+    '{"chapters":[{"code":"I","title":"...","sections":[{"code":"1.1","title":"...","paragraphs":["...","...","..."]}],"chapterSummary":"..."}]}',
   slaydcanva_academic_chunk4:
-    '{"comparisonTable":{"caption":"...","headers":["...","...","..."],"rows":[["...","...","..."]]},"conclusion":["...","...","...","..."],"references":["..."]}',
+    '{"comparisonTable":{"caption":"...","headers":["...","...","..."],"rows":[["...","...","..."]]},"conclusion":["...","...","...","..."],"recommendations":["...","...","..."],"references":["..."]}',
 };
 
 async function readSseContent(
@@ -1709,6 +1709,8 @@ const ACADEMIC_DOC_RESPONSE_SCHEMA = {
         object: { type: Type.STRING },
         subjectMatter: { type: Type.STRING },
         methods: { type: Type.STRING },
+        significance: { type: Type.STRING },
+        structureOverview: { type: Type.STRING },
       },
       required: ['relevance', 'goal', 'tasks'],
     },
@@ -1731,6 +1733,7 @@ const ACADEMIC_DOC_RESPONSE_SCHEMA = {
               required: ['code', 'title', 'paragraphs'],
             },
           },
+          chapterSummary: { type: Type.STRING },
         },
         required: ['code', 'title', 'sections'],
       },
@@ -1747,6 +1750,7 @@ const ACADEMIC_DOC_RESPONSE_SCHEMA = {
       },
     },
     conclusion: { type: Type.ARRAY, items: { type: Type.STRING } },
+    recommendations: { type: Type.ARRAY, items: { type: Type.STRING } },
     references: { type: Type.ARRAY, items: { type: Type.STRING } },
   },
   required: ['title', 'introduction', 'chapters', 'conclusion', 'references'],
@@ -1783,6 +1787,8 @@ const ACADEMIC_CHUNK1_SCHEMA = {
         object: { type: Type.STRING },
         subjectMatter: { type: Type.STRING },
         methods: { type: Type.STRING },
+        significance: { type: Type.STRING },
+        structureOverview: { type: Type.STRING },
       },
       required: ['relevance', 'priorResearch', 'goal', 'tasks', 'object', 'subjectMatter', 'methods'],
     },
@@ -1812,6 +1818,7 @@ const ACADEMIC_CHUNK_CHAPTERS_SCHEMA = {
               required: ['code', 'title', 'paragraphs'],
             },
           },
+          chapterSummary: { type: Type.STRING },
         },
         required: ['code', 'title', 'sections'],
       },
@@ -1835,6 +1842,7 @@ const ACADEMIC_CHUNK4_SCHEMA = {
       },
     },
     conclusion: { type: Type.ARRAY, items: { type: Type.STRING } },
+    recommendations: { type: Type.ARRAY, items: { type: Type.STRING } },
     references: { type: Type.ARRAY, items: { type: Type.STRING } },
   },
   required: ['comparisonTable', 'conclusion', 'references'],
@@ -4152,6 +4160,16 @@ Rules:
                 ? `3 chapters (${ch1Code}: 1.1, 1.2; ${ch2Code}: 2.1, 2.2; ${ch3Code}: 3.1, 3.2).`
                 : `2 chapters (${ch1Code}: 1.1, 1.2, 1.3; ${ch2Code}: 2.1, 2.2, 2.3).`;
 
+          const courseworkIntroRule = isCourse
+            ? `
+- COURSEWORK MANUAL COMPLIANCE (STRICT OTM STANDARD):
+  - planOutline must follow the 3-pillar coursework architecture: I chapter = Theoretical & methodological foundations; II chapter = Empirical/practical & statistical analysis; III chapter (if 3+ chapters) = Improvement mechanisms, practical solutions & implementation roadmap.
+  - significance: theoretical and practical significance of the coursework (45-70 words);
+  - structureOverview: formal structural overview describing Introduction, ${chaptersTarget} chapters, Conclusion & Recommendations, and References (25-40 words).`
+            : `
+  - significance: theoretical and practical significance (30-50 words);
+  - structureOverview: brief structure overview (20-30 words).`;
+
           const chunk1Prompt = `
 Output language: ${loc.name}
 ${loc.strictRule}
@@ -4175,10 +4193,10 @@ ${isEssay ? `- abstract: 70-100 word academic abstract in ${loc.name}; keywords:
   - relevance: relevance & urgency of the topic (130-170 words);
   - priorResearch: literature & prior scholarly research (domestic and international scholars, 90-130 words);
   - goal: clear research objective (45-70 words);
-  - tasks: 4-5 specific research objectives/tasks;
+  - tasks: 4-5 specific research objectives/tasks aligned directly with the chapters;
   - object: object of research (20-35 words);
   - subjectMatter: subject/focus of research (20-35 words);
-  - methods: research methodology description (25-45 words).
+  - methods: research methodology description (25-45 words);${courseworkIntroRule}
 - STRICT RULE: Never write meta-commentary like "N pages" or "prepared by AI", and never cut sentences unfinished.
 `;
           const chunk1Data = (await generateStructuredJson({
@@ -4223,6 +4241,14 @@ ${isEssay ? `- abstract: 70-100 word academic abstract in ${loc.name}; keywords:
                 ? `Write ${ch1Code} (1.1, 1.2 in full) and section 2.1 of ${ch2Code} (chapter code: "${ch2Code}", section code: "2.1"). Write 3-4 paragraphs (90-130 words each) per section.`
                 : `Write ${ch1Code} (sections 1.1, 1.2, 1.3 — 3 sections total) in FULL. Write 3-4 rich academic paragraphs (90-140 words each) per section.`;
 
+          const courseworkChapterRules2 = isCourse
+            ? `
+- COURSEWORK CITATION & METHODOLOGICAL RULES:
+  - Include natural bracketed scholarly citations inside paragraphs like [1], [2], [4, 45-b.] (or matching target language notation) referencing theoretical scholars, laws, and statistical sources.
+  - Chapter I MUST cover conceptual definitions, scholarly perspectives, legal/normative foundations, and comparative frameworks.
+  - For every completed full chapter (e.g. ${ch1Code}), populate "chapterSummary" with a crisp 45-70 word synthesis paragraph summarizing the chapter's theoretical findings (leave empty "" for partial chapters whose final section is in Stage 3).`
+            : '';
+
           const chunk2Prompt = `
 Output language: ${loc.name}
 ${loc.strictRule}
@@ -4240,7 +4266,7 @@ ${chunk2TargetDesc}
 STRICT RULES:
 - Write exclusively in clean, grammatically accurate ${loc.name}.
 - Preserve the exact section codes ("1.1", "1.2", "1.3", etc.) and titles from the outline.
-- Each section MUST contain 3-4 complete, coherent paragraphs (5-7 full sentences, 90-140 words per paragraph).
+- Each section MUST contain 3-4 complete, coherent paragraphs (5-7 full sentences, 90-140 words per paragraph).${courseworkChapterRules2}
 - Never truncate mid-sentence or use "..." filler; conclude every argument with clear evidence and reasoning.
 `;
           const chunk2Data = (await generateStructuredJson({
@@ -4266,6 +4292,14 @@ STRICT RULES:
                 ? `Continue ${ch2Code} with section 2.2 (chapter code: "${ch2Code}", section code: "2.2") PLUS ${ch3Code} (3.1, 3.2 in full). Write 3-4 paragraphs (90-130 words each) per section.`
                 : `Write ${ch2Code} (2.1, 2.2, 2.3 — 3 sections total) in FULL as the logical continuation of Chapter I, featuring applied analysis, comparative/statistical evidence, and actionable solutions (3-4 paragraphs, 90-140 words each per section).`;
 
+          const courseworkChapterRules3 = isCourse
+            ? `
+- COURSEWORK PRACTICAL & CITATION RULES:
+  - Include realistic analytical indicators, year-over-year comparisons, root-cause diagnostics, and bracketed citations like [5], [7, 112-b.] inside paragraphs.
+  - Explicitly reference analytical data ("${loc.tablePrefix} ..." or comparative indicators) where appropriate.
+  - Populate "chapterSummary" (45-70 words) for each completed chapter (${ch2Code}${chaptersTarget >= 3 ? `, ${ch3Code}` : ''}${chaptersTarget >= 4 ? `, ${ch4Code}` : ''}) summarizing its applied findings and practical implications.`
+            : '';
+
           const chunk3Prompt = `
 Output language: ${loc.name}
 ${loc.strictRule}
@@ -4283,7 +4317,7 @@ Write ALL remaining sections of this part in full depth strictly in ${loc.name}:
 ${chunk3TargetDesc}
 STRICT RULES:
 - Never repeat sentences from prior chapters; advance the argument with applied analysis, international & local benchmarks, challenges, and concrete solutions.
-- Each section MUST contain 3-4 complete paragraphs (5-7 full sentences, 90-140 words each); never end mid-sentence.
+- Each section MUST contain 3-4 complete paragraphs (5-7 full sentences, 90-140 words each); never end mid-sentence.${courseworkChapterRules3}
 - Write cleanly and error-free in ${loc.name}.
 `;
           const chunk3Data = (await generateStructuredJson({
@@ -4299,6 +4333,13 @@ STRICT RULES:
         }
 
         if (wordChunk === 4) {
+          const courseworkChunk4Extra = isCourse
+            ? `
+- recommendations: 4-5 concrete, numbered/actionable practical recommendations derived directly from Chapters II-III (each 20-35 words).
+- references order (O'zDST / GOST 7.1 grouping): 1) Laws, Presidential Decrees & official regulations; 2) Textbooks & academic monographs (alphabetical); 3) Peer-reviewed journal articles; 4) Official statistical bulletins & institutional web sources.`
+            : `
+- recommendations: 2-3 concise practical recommendations.`;
+
           const chunk4Prompt = `
 Output language: ${loc.name}
 ${loc.strictRule}
@@ -4308,16 +4349,16 @@ ${toneGuide.promptRule}
 OUTLINE AND CHAPTERS WRITTEN SO FAR:
 ${prevChaptersText || planText || topic}
 
-TASK (STAGE 4/4 — ANALYTICAL TABLE, CONCLUSION & REFERENCES):
-Synthesize all chapters into the following 3 complete sections strictly in ${loc.name}:
+TASK (STAGE 4/4 — ANALYTICAL TABLE, CONCLUSION, RECOMMENDATIONS & REFERENCES):
+Synthesize all chapters into the following complete sections strictly in ${loc.name}:
 1) comparisonTable: a relevant 3-4 column, 4-5 row comparative or statistical analysis table (caption starting with "${loc.tablePrefix} ..."; every cell meaningfully populated).
-2) conclusion: 4-5 insightful concluding & recommendation paragraphs (85-120 words each), synthesizing findings from every chapter cleanly with complete sentences.
-3) references: ${isCourse ? '12-14' : isEssay ? '7-9' : '10-12'} authentic scholarly references (laws, monographs, textbooks, journal articles; author, title, publisher, year) formatted properly for ${loc.name} academic standards.
+2) conclusion: 4-5 insightful concluding synthesis paragraphs (85-120 words each), answering the research goal & tasks cleanly with complete sentences (do NOT introduce new citations in Conclusion).${courseworkChunk4Extra}
+3) references: ${isCourse ? '14-18' : isEssay ? '7-9' : '10-12'} authentic scholarly references (author, title, city/publisher, year) formatted properly for ${loc.name} academic standards.
 `;
           const chunk4Data = (await generateStructuredJson({
             schemaName: 'slaydcanva_academic_chunk4',
             prompt: chunk4Prompt,
-            systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Generate the final analytical table, deep Conclusion, and scholarly References list in valid JSON only.`,
+            systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Generate the final analytical table, deep Conclusion, actionable Recommendations, and GOST-ordered scholarly References list in valid JSON only.`,
             responseSchema: ACADEMIC_CHUNK4_SCHEMA,
             thinkingLevel: ThinkingLevel.MEDIUM,
             trace,
@@ -4330,12 +4371,12 @@ Synthesize all chapters into the following 3 complete sections strictly in ${loc
 
       const structureRules = isCourse
         ? `
-- Document tier: University state-standard ${wLabels.course}.
-- introduction: relevance (100-140 words), priorResearch (70-100 words), goal (35-55 words), tasks (4-5 items), object, subjectMatter, methods.
-- chapters: EXACTLY ${chaptersTarget} chapters (${ch1Code} Theory & methodology, ${ch2Code} Empirical analysis, ${ch3Code} Improvement directions & recommendations). Each chapter has 2 sections (1.1, 1.2, ...), each with >=3 paragraphs (70-110 words each).
+- Document tier: University state-standard ${wLabels.course} (O'zDST / OTM Coursework Manual).
+- introduction: relevance (100-140 words), priorResearch (70-100 words), goal (35-55 words), tasks (4-5 items), object, subjectMatter, methods, significance (40-60 words), structureOverview (25-35 words).
+- chapters: EXACTLY ${chaptersTarget} chapters (${ch1Code} Theory & methodology, ${ch2Code} Empirical analysis, ${ch3Code} Improvement directions & recommendations). Each chapter has 2 sections (1.1, 1.2, ...), each with >=3 paragraphs (75-115 words each) containing bracketed citations [1], [2], plus a concise "chapterSummary" at the end of each chapter.
 - comparisonTable: 3-4 columns, 4-5 rows analytical table (caption starting with "${loc.tablePrefix} ...").
-- conclusion: 3-4 synthesis & recommendation paragraphs.
-- references: >=12 credible academic sources (monographs, peer-reviewed papers, official standards).
+- conclusion: 3-4 synthesis paragraphs + recommendations (3-4 actionable items).
+- references: >=14 credible academic sources ordered by GOST 7.1 (normative acts, monographs/textbooks, articles, official statistical/web sources).
 `
         : isEssay
           ? `

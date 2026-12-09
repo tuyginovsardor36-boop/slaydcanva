@@ -16,6 +16,7 @@ import {
 import { AdminDashboard } from './components/AdminDashboard';
 import { AiGeneratedPayload, AiServicesView } from './components/AiServicesView';
 import { CanvasWorkspace } from './components/CanvasWorkspace';
+import { CourseworkGuideModal } from './components/CourseworkGuideModal';
 import { MobileBottomNav } from './components/MobileBottomNav';
 import {
   BalanceView,
@@ -181,6 +182,7 @@ export default function App() {
   const [desktopProfileOpen, setDesktopProfileOpen] = useState(false);
   const [desktopFilesOpen, setDesktopFilesOpen] = useState(false);
   const [desktopSupportOpen, setDesktopSupportOpen] = useState(false);
+  const [courseworkGuideOpen, setCourseworkGuideOpen] = useState(false);
   const [filesRefreshKey, setFilesRefreshKey] = useState(0);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -1780,6 +1782,7 @@ export default function App() {
               onOpenEditor={handleOpenEditorMode}
               onOpenAiService={handleOpenAiServiceMobile}
               onOpenTab={handleSelectMobileTab}
+              onOpenCourseworkGuide={() => setCourseworkGuideOpen(true)}
             />
           )}
           {mobileTab === 'home' && mobileServiceOpen && (
@@ -1806,6 +1809,7 @@ export default function App() {
                   setMobileTab('topup');
                 }}
                 onGenerated={handleAiGenerated}
+                onOpenCourseworkGuide={() => setCourseworkGuideOpen(true)}
               />
             </div>
           )}
@@ -1898,6 +1902,7 @@ export default function App() {
             telegramSessionToken={tgSessionToken}
             onRequestTopUp={() => setDesktopTopUpOpen(true)}
             onGenerated={handleAiGenerated}
+            onOpenCourseworkGuide={() => setCourseworkGuideOpen(true)}
           />
         </div>
       )}
@@ -1982,6 +1987,7 @@ export default function App() {
             mobileSheetOpen={mobileSheetOpen}
             onOpenMobileSheet={() => setMobileSheetOpen(true)}
             onCloseMobileSheet={() => setMobileSheetOpen(false)}
+            onOpenCourseworkGuide={() => setCourseworkGuideOpen(true)}
           />
         )}
       </div>
@@ -2256,6 +2262,11 @@ export default function App() {
           onClose={() => setAdminOpen(false)}
         />
       )}
+
+      <CourseworkGuideModal
+        open={courseworkGuideOpen}
+        onClose={() => setCourseworkGuideOpen(false)}
+      />
 
       {notice && (
         <div

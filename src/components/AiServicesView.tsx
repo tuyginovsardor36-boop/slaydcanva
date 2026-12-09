@@ -306,6 +306,7 @@ interface AiServicesViewProps {
   telegramSessionToken?: string | null;
   onRequestTopUp: () => void;
   onGenerated: (result: AiGeneratedPayload) => void;
+  onOpenCourseworkGuide?: () => void;
 }
 
 export const ServiceThumbnail: React.FC<{ id: AiServiceId }> = ({ id }) => {
@@ -446,6 +447,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
   telegramSessionToken,
   onRequestTopUp,
   onGenerated,
+  onOpenCourseworkGuide,
 }) => {
   const effectivePricing = pricingSettings || DEFAULT_PRICING_SETTINGS;
   const service = getAiServiceById(selectedService);
@@ -737,6 +739,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
               ...(merged[existingIdx].sections || []),
               ...(Array.isArray(ch.sections) ? ch.sections : []),
             ],
+            chapterSummary: ch.chapterSummary || merged[existingIdx].chapterSummary,
           };
         } else {
           bucketIndex.set(key, merged.length);
@@ -897,6 +900,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
         const c4 = (chunk4Res.data || {}) as {
           comparisonTable?: GeneratedAcademicDocData['comparisonTable'];
           conclusion?: string[];
+          recommendations?: string[];
           references?: string[];
         };
 
@@ -905,6 +909,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
           chapters: allChapters,
           comparisonTable: c4.comparisonTable,
           conclusion: Array.isArray(c4.conclusion) ? c4.conclusion : [],
+          recommendations: Array.isArray(c4.recommendations) ? c4.recommendations : [],
           references: Array.isArray(c4.references) ? c4.references : [],
         };
 
@@ -1462,6 +1467,29 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
                     );
                   })}
                 </div>
+
+                {isCourseWork && (
+                  <div className="rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-zinc-900">
+                        OTM Kurs ishi standarti tizimga integratsiya qilingan
+                      </div>
+                      <p className="text-[11px] text-zinc-600 mt-0.5 leading-relaxed">
+                        Times New Roman 14 pt · 1,5 interval · 30/15/20/20 mm hoshiya · 9 bandli Kirish · [N] havolalar · Yangi sahifali boblar va yakuniy xulosalar.
+                      </p>
+                    </div>
+                    {onOpenCourseworkGuide && (
+                      <button
+                        type="button"
+                        onClick={onOpenCourseworkGuide}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-white border border-zinc-300 hover:border-zinc-900 text-xs font-semibold text-zinc-900 whitespace-nowrap shrink-0 transition-colors"
+                      >
+                        <BookOpen className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                        <span>Kurs ishi qo'llanmasi</span>
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -2127,8 +2155,20 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
                   <span> · {selectedLangOption.label}</span>
                   <span> · {topic.trim() || 'Mavzu'}</span>
                 </div>
-                <div className="font-mono tabular-nums font-bold text-red-700 shrink-0">
-                  Jami: {formatSom(currentPrice)}
+                <div className="flex items-center gap-3 shrink-0">
+                  {isCourseWork && onOpenCourseworkGuide && (
+                    <button
+                      type="button"
+                      onClick={onOpenCourseworkGuide}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-700 hover:text-zinc-900 underline underline-offset-2 whitespace-nowrap"
+                    >
+                      <BookOpen className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                      <span>OTM Qo'llanma</span>
+                    </button>
+                  )}
+                  <div className="font-mono tabular-nums font-bold text-red-700 shrink-0">
+                    Jami: {formatSom(currentPrice)}
+                  </div>
                 </div>
               </div>
             </div>

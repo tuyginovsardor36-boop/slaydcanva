@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bell,
+  BookOpen,
   Check,
   CheckCircle2,
   Copy,
@@ -76,6 +77,7 @@ interface HomeViewProps {
   onOpenEditor: (mode: WorkspaceMode) => void;
   onOpenAiService: (id: AiServiceId) => void;
   onOpenTab: (tab: MobileTab) => void;
+  onOpenCourseworkGuide?: () => void;
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
@@ -84,6 +86,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   pricingSettings,
   onOpenAiService,
   onOpenTab,
+  onOpenCourseworkGuide,
 }) => {
   const effectivePricing = pricingSettings || DEFAULT_PRICING_SETTINGS;
   const primaryCards: Array<{
@@ -180,13 +183,23 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {/* Primary AI Services */}
       <section className="space-y-2.5">
-        <div className="flex items-center justify-between px-0.5">
+        <div className="flex items-center justify-between gap-2 px-0.5">
           <div className="flex items-center gap-1.5">
             <Sparkles className="w-4 h-4 text-red-600" />
             <h2 className="text-sm font-semibold text-zinc-900">
               Asosiy xizmatlar
             </h2>
           </div>
+          {onOpenCourseworkGuide && (
+            <button
+              type="button"
+              onClick={onOpenCourseworkGuide}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-700 hover:text-zinc-900 whitespace-nowrap"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-red-600 shrink-0" />
+              <span>Kurs ishi qo'llanmasi</span>
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 gap-2.5">

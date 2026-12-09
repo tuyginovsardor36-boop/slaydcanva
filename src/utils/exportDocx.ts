@@ -2,9 +2,12 @@ import {
   AlignmentType,
   BorderStyle,
   Document,
+  Footer,
+  Header,
   HeadingLevel,
   ImageRun,
   Packer,
+  PageNumber,
   Paragraph,
   Table,
   TableCell,
@@ -534,10 +537,13 @@ export async function exportToDocx(
           ? { top: 1800, bottom: 1800, left: 1800, right: 1800 }
           : { top: 1440, bottom: 1440, left: 1440, right: 1440 };
 
+  const isGostAcademic = docData.marginPreset === 'gost_academic';
+
   const doc = new Document({
     sections: [
       {
         properties: {
+          titlePage: isGostAcademic,
           page: {
             size: {
               width: 11906, // Standard A4 210mm
@@ -546,6 +552,32 @@ export async function exportToDocx(
             margin: pageMargin,
           },
         },
+        headers: isGostAcademic
+          ? {
+              first: new Header({ children: [] }),
+              default: new Header({ children: [] }),
+            }
+          : undefined,
+        footers: isGostAcademic
+          ? {
+              first: new Footer({ children: [] }),
+              default: new Footer({
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    children: [
+                      new TextRun({
+                        children: [PageNumber.CURRENT],
+                        font: defaultFont,
+                        size: 24, // 12pt
+                        color: '0F172A',
+                      }),
+                    ],
+                  }),
+                ],
+              }),
+            }
+          : undefined,
         children,
       },
     ],

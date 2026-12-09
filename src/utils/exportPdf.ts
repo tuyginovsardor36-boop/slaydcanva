@@ -279,6 +279,7 @@ export async function exportWordElementToPdf(
       try {
         const createA4PageShell = () => {
           const shell = document.createElement('div');
+          shell.style.position = 'relative';
           shell.style.width = `${pageW}px`;
           shell.style.height = `${pageH}px`;
           shell.style.backgroundColor = '#FFFFFF';
@@ -292,6 +293,21 @@ export async function exportWordElementToPdf(
           inner.className = 'word-editor-content';
           shell.appendChild(inner);
           return { shell, inner };
+        };
+
+        const appendPageNumberIfNeeded = (shell: HTMLDivElement, pageIndexZeroBased: number) => {
+          if (pageIndexZeroBased <= 0) return; // Page 1 (Titul) is unnumbered per O'zDST
+          const footer = document.createElement('div');
+          footer.style.position = 'absolute';
+          footer.style.left = '0';
+          footer.style.right = '0';
+          footer.style.bottom = `${Math.max(18, Math.round(padBottom * 0.35))}px`;
+          footer.style.textAlign = 'center';
+          footer.style.fontFamily = fontFamily;
+          footer.style.fontSize = '12pt';
+          footer.style.color = '#0F172A';
+          footer.textContent = String(pageIndexZeroBased + 1);
+          shell.appendChild(footer);
         };
 
         let pdfPageCount = 0;
@@ -309,6 +325,7 @@ export async function exportWordElementToPdf(
             // Check if adding this node overflows printable A4 height
             if (current.inner.scrollHeight > maxInnerHeight && current.inner.children.length > 1) {
               current.inner.removeChild(cloned);
+              appendPageNumberIfNeeded(current.shell, pdfPageCount);
               await waitForNodeImages(current.shell);
               const pagePng = await toPng(current.shell, {
                 width: pageW,
@@ -332,6 +349,7 @@ export async function exportWordElementToPdf(
           }
 
           if (current.inner.children.length > 0) {
+            appendPageNumberIfNeeded(current.shell, pdfPageCount);
             await waitForNodeImages(current.shell);
             const pagePng = await toPng(current.shell, {
               width: pageW,

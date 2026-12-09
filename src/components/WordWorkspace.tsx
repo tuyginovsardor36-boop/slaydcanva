@@ -5,6 +5,7 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  BookOpen,
   ImagePlus,
   Italic,
   List,
@@ -26,6 +27,7 @@ interface WordWorkspaceProps {
   mobileSheetOpen?: boolean;
   onOpenMobileSheet?: () => void;
   onCloseMobileSheet?: () => void;
+  onOpenCourseworkGuide?: () => void;
 }
 
 interface OutlineItem {
@@ -42,6 +44,7 @@ export const WordWorkspace: React.FC<WordWorkspaceProps> = ({
   mobileSheetOpen = false,
   onOpenMobileSheet,
   onCloseMobileSheet,
+  onOpenCourseworkGuide,
 }) => {
   const editorRef = useRef<HTMLDivElement>(null);
   const mainContainerRef = useRef<HTMLElement>(null);
@@ -457,6 +460,17 @@ export const WordWorkspace: React.FC<WordWorkspaceProps> = ({
                 {chars}
               </span>
             </div>
+
+            {onOpenCourseworkGuide && (
+              <button
+                type="button"
+                onClick={onOpenCourseworkGuide}
+                className="w-full flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800 transition-colors"
+              >
+                <BookOpen className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                <span>Kurs ishi qo'llanmasi</span>
+              </button>
+            )}
           </div>
         </aside>
 
@@ -587,6 +601,20 @@ export const WordWorkspace: React.FC<WordWorkspaceProps> = ({
                   <span>So'zlar: <strong className="font-mono tabular-nums text-slate-900">{words}</strong></span>
                   <span>Belgilar: <strong className="font-mono tabular-nums text-slate-900">{chars}</strong></span>
                 </div>
+
+                {onOpenCourseworkGuide && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onCloseMobileSheet?.();
+                      onOpenCourseworkGuide();
+                    }}
+                    className="w-full flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-800"
+                  >
+                    <BookOpen className="w-3.5 h-3.5 text-red-600 shrink-0" />
+                    <span>Kurs ishi qo'llanmasi (O'zDST)</span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

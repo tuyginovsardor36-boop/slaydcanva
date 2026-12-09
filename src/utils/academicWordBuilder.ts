@@ -11,6 +11,7 @@ export interface AcademicDocChapter {
   code?: string;
   title: string;
   sections: AcademicDocChapterSection[];
+  chapterSummary?: string;
 }
 
 export interface GeneratedAcademicDocData {
@@ -30,6 +31,8 @@ export interface GeneratedAcademicDocData {
     object?: string;
     subjectMatter?: string;
     methods?: string;
+    significance?: string;
+    structureOverview?: string;
   };
   chapters?: AcademicDocChapter[];
   comparisonTable?: {
@@ -38,6 +41,7 @@ export interface GeneratedAcademicDocData {
     rows?: string[][];
   };
   conclusion?: string[];
+  recommendations?: string[];
   references?: string[];
 }
 
@@ -54,6 +58,7 @@ interface WordLocaleStrings {
   faculty: string;
   department: string;
   subject: string;
+  subjectCourseworkLine: (subj: string) => string;
   topic: string;
   author: string;
   essayAuthor: string;
@@ -61,13 +66,17 @@ interface WordLocaleStrings {
   group: string;
   advisor: string;
   reviewer: string;
+  defenseLine: string;
   abstract: string;
   keywords: string;
   toc: string;
   intro: string;
   conclusion: string;
+  conclusionCoursework: string;
+  recommendationsIntro: string;
   references: string;
   chapterCode: (idx: number) => string;
+  chapterSummaryLabel: string;
   relevance: string;
   priorResearch: string;
   goal: string;
@@ -75,6 +84,8 @@ interface WordLocaleStrings {
   object: string;
   subjectMatter: string;
   methods: string;
+  significance: string;
+  structureOverview: string;
   figLabel: (num: number, caption: string) => string;
   figFallback: string;
   figSectionSuffix: string;
@@ -95,20 +106,26 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     faculty: 'Fakultet',
     department: 'Kafedra',
     subject: 'Fan',
+    subjectCourseworkLine: (subj) => `«${subj}» fanidan`,
     topic: 'Mavzu',
-    author: 'Bajaruvchi',
+    author: 'Bajardi',
     essayAuthor: 'Muallif',
     course: 'Kurs',
     group: 'Guruh',
     advisor: 'Ilmiy rahbar',
     reviewer: 'Tekshiruvchi',
+    defenseLine: 'Bahosi: _________   Imzo: _________   Sana: ____.____.202__ y.',
     abstract: 'Annotatsiya.',
     keywords: "Kalit so'zlar",
     toc: 'MUNDARIJA',
     intro: 'KIRISH',
     conclusion: 'XULOSA',
+    conclusionCoursework: 'XULOSA VA TAKLIFLAR',
+    recommendationsIntro:
+      'Tadqiqot natijalari hamda nazariy-amaliy tahlillar asosida quyidagi taklif va tavsiyalar ishlab chiqildi:',
     references: "FOYDALANILGAN ADABIYOTLAR RO'YXATI",
     chapterCode: (idx) => `${idx + 1}-BOB.`,
+    chapterSummaryLabel: "Bob bo'yicha xulosa.",
     relevance: 'Mavzuning dolzarbligi.',
     priorResearch: "Muammoning o'rganilganlik darajasi.",
     goal: 'Tadqiqot maqsadi.',
@@ -116,13 +133,15 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     object: 'Tadqiqot obyekti.',
     subjectMatter: 'Tadqiqot predmeti.',
     methods: 'Tadqiqot metodlari.',
+    significance: 'Ishning nazariy va amaliy ahamiyati.',
+    structureOverview: 'Kurs ishining tuzilishi va hajmi.',
     figLabel: (num, caption) => `${num}-rasm. ${caption}`,
     figFallback: 'Mavzuga oid illyustrativ tasvir',
     figSectionSuffix: 'vizual illyustratsiya',
     figPracticalSuffix: 'amaliy tasvir',
   },
   ru: {
-    ministryDefault: 'МИНИСТЕРСТВО ВЫСШЕГО ОБРАЗОВАНИЯ И НАУКИ',
+    ministryDefault: 'МИНИСТЕРСТВО ВЫСШЕГО ОБРАЗОВАНИЯ, НАУКИ И ИННОВАЦИЙ',
     institutionDefault: 'Высшее учебное заведение',
     cityDefault: 'Ташкент',
     docDefaultTitle: 'Научная работа',
@@ -134,6 +153,7 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     faculty: 'Факультет',
     department: 'Кафедра',
     subject: 'Дисциплина',
+    subjectCourseworkLine: (subj) => `по дисциплине «${subj}»`,
     topic: 'Тема',
     author: 'Выполнил(а)',
     essayAuthor: 'Автор',
@@ -141,13 +161,18 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     group: 'Группа',
     advisor: 'Научный руководитель',
     reviewer: 'Проверил(а)',
+    defenseLine: 'Оценка: _________   Подпись: _________   Дата: ____.____.202__ г.',
     abstract: 'Аннотация.',
     keywords: 'Ключевые слова',
     toc: 'СОДЕРЖАНИЕ',
     intro: 'ВВЕДЕНИЕ',
     conclusion: 'ЗАКЛЮЧЕНИЕ',
+    conclusionCoursework: 'ЗАКЛЮЧЕНИЕ И ПРЕДЛОЖЕНИЯ',
+    recommendationsIntro:
+      'На основе проведённого исследования сформулированы следующие практические рекомендации:',
     references: 'СПИСОК ИСПОЛЬЗОВАННОЙ ЛИТЕРАТУРЫ',
     chapterCode: (idx) => `ГЛАВА ${idx + 1}.`,
+    chapterSummaryLabel: 'Выводы по главе.',
     relevance: 'Актуальность темы.',
     priorResearch: 'Степень изученности проблемы.',
     goal: 'Цель исследования.',
@@ -155,6 +180,8 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     object: 'Объект исследования.',
     subjectMatter: 'Предмет исследования.',
     methods: 'Методы исследования.',
+    significance: 'Теоретическая и практическая значимость работы.',
+    structureOverview: 'Структура и объём работы.',
     figLabel: (num, caption) => `Рис. ${num}. ${caption}`,
     figFallback: 'Иллюстрация по теме исследования',
     figSectionSuffix: 'визуальная иллюстрация',
@@ -173,6 +200,7 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     faculty: 'Faculty',
     department: 'Department',
     subject: 'Course',
+    subjectCourseworkLine: (subj) => `Course: ${subj}`,
     topic: 'Topic',
     author: 'Prepared by',
     essayAuthor: 'Author',
@@ -180,13 +208,18 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     group: 'Group',
     advisor: 'Academic Advisor',
     reviewer: 'Instructor',
+    defenseLine: 'Grade: _________   Signature: _________   Date: ____/____/202__',
     abstract: 'Abstract.',
     keywords: 'Keywords',
     toc: 'TABLE OF CONTENTS',
     intro: 'INTRODUCTION',
     conclusion: 'CONCLUSION',
+    conclusionCoursework: 'CONCLUSION AND RECOMMENDATIONS',
+    recommendationsIntro:
+      'Based on the research findings, the following practical recommendations are proposed:',
     references: 'REFERENCES',
     chapterCode: (idx) => `CHAPTER ${idx + 1}.`,
+    chapterSummaryLabel: 'Chapter summary.',
     relevance: 'Relevance of the topic.',
     priorResearch: 'Literature review.',
     goal: 'Research objective.',
@@ -194,6 +227,8 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     object: 'Object of research.',
     subjectMatter: 'Subject of research.',
     methods: 'Research methodology.',
+    significance: 'Theoretical and practical significance.',
+    structureOverview: 'Structure of the paper.',
     figLabel: (num, caption) => `Figure ${num}. ${caption}`,
     figFallback: 'Topic illustration',
     figSectionSuffix: 'visual illustration',
@@ -212,6 +247,7 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     faculty: 'Fakülte',
     department: 'Bölüm',
     subject: 'Ders',
+    subjectCourseworkLine: (subj) => `${subj} dersi kapsamında`,
     topic: 'Konu',
     author: 'Hazırlayan',
     essayAuthor: 'Yazar',
@@ -219,13 +255,18 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     group: 'Grup',
     advisor: 'Danışman',
     reviewer: 'Öğretim Üyesi',
+    defenseLine: 'Not: _________   İmza: _________   Tarih: ____.____.202__',
     abstract: 'Özet.',
     keywords: 'Anahtar kelimeler',
     toc: 'İÇİNDEKİLER',
     intro: 'GİRİŞ',
     conclusion: 'SONUÇ',
+    conclusionCoursework: 'SONUÇ VE ÖNERİLER',
+    recommendationsIntro:
+      'Araştırma bulguları doğrultusunda aşağıdaki somut uygulama önerileri geliştirilmiştir:',
     references: 'KAYNAKÇA',
     chapterCode: (idx) => `BÖLÜM ${idx + 1}.`,
+    chapterSummaryLabel: 'Bölüm özeti.',
     relevance: 'Konunun önemi.',
     priorResearch: 'Literatür özeti.',
     goal: 'Araştırmanın amacı.',
@@ -233,6 +274,8 @@ const WORD_LOCALES: Record<AiLanguage, WordLocaleStrings> = {
     object: 'Araştırmanın nesnesi.',
     subjectMatter: 'Araştırmanın konusu.',
     methods: 'Araştırma yöntemleri.',
+    significance: 'Çalışmanın teorik ve pratik önemi.',
+    structureOverview: 'Çalışmanın yapısı.',
     figLabel: (num, caption) => `Şekil ${num}. ${caption}`,
     figFallback: 'Konuya ait görsel',
     figSectionSuffix: 'görsel anlatım',
@@ -308,6 +351,8 @@ export function buildAcademicWordDocument(
           : loc.article
       : loc.independentWork;
 
+  const conclusionHeading = isCourseWork ? loc.conclusionCoursework : loc.conclusion;
+
   const parts: string[] = [];
 
   if (isEssayOrArticle) {
@@ -378,7 +423,9 @@ export function buildAcademicWordDocument(
     }
     if (subject) {
       titulTop.push(
-        `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 8pt 0;"><strong>${escapeHtml(loc.subject)}:</strong> ${escapeHtml(subject)}</p>`
+        isCourseWork
+          ? `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:6pt 0 8pt 0;font-weight:bold;">${escapeHtml(loc.subjectCourseworkLine(subject))}</p>`
+          : `<p style="text-align:center;font-size:13pt;line-height:1.4;margin:0 0 8pt 0;"><strong>${escapeHtml(loc.subject)}:</strong> ${escapeHtml(subject)}</p>`
       );
     }
 
@@ -391,10 +438,10 @@ export function buildAcademicWordDocument(
     );
     if (data.subtitle) {
       titulCenter.push(
-        `<p style="text-align:center;font-style:italic;font-size:12pt;color:#334155;margin:0 0 32pt 0;">${escapeHtml(data.subtitle)}</p>`
+        `<p style="text-align:center;font-style:italic;font-size:12pt;color:#334155;margin:0 0 28pt 0;">${escapeHtml(data.subtitle)}</p>`
       );
     } else {
-      titulCenter.push('<p style="margin:0 0 32pt 0;">&nbsp;</p>');
+      titulCenter.push('<p style="margin:0 0 28pt 0;">&nbsp;</p>');
     }
 
     const rightBlockLines: string[] = [];
@@ -408,9 +455,12 @@ export function buildAcademicWordDocument(
     rightBlockLines.push(
       `<strong>${escapeHtml(isCourseWork ? loc.advisor : loc.reviewer)}:</strong> ${escapeHtml(teacher)}`
     );
+    if (isCourseWork) {
+      rightBlockLines.push(`<span style="font-size:11.5pt;color:#334155;">${escapeHtml(loc.defenseLine)}</span>`);
+    }
 
     const signoffHtml =
-      `<div class="doc-titul-signoff" style="width:52%;margin-left:48%;text-align:left;">` +
+      `<div class="doc-titul-signoff" style="width:54%;margin-left:46%;text-align:left;">` +
       rightBlockLines
         .map(
           (line) =>
@@ -463,7 +513,7 @@ export function buildAcademicWordDocument(
         );
       });
     }
-    tocLines.push(`<p style="text-align:left;line-height:1.7;margin:8pt 0 6pt 0;"><strong>${escapeHtml(loc.conclusion)}</strong></p>`);
+    tocLines.push(`<p style="text-align:left;line-height:1.7;margin:8pt 0 6pt 0;"><strong>${escapeHtml(conclusionHeading)}</strong></p>`);
     tocLines.push(
       `<p style="text-align:left;line-height:1.7;margin:0 0 8pt 0;"><strong>${escapeHtml(loc.references)}</strong></p>`
     );
@@ -494,16 +544,20 @@ export function buildAcademicWordDocument(
     });
     parts.push('</ul>');
   }
-  if (intro.object || intro.subjectMatter || intro.methods) {
-    if (intro.object) {
-      parts.push(renderIndentedParagraph(`${loc.object} ${intro.object}`));
-    }
-    if (intro.subjectMatter) {
-      parts.push(renderIndentedParagraph(`${loc.subjectMatter} ${intro.subjectMatter}`));
-    }
-    if (intro.methods) {
-      parts.push(renderIndentedParagraph(`${loc.methods} ${intro.methods}`));
-    }
+  if (intro.object) {
+    parts.push(renderIndentedParagraph(`${loc.object} ${intro.object}`));
+  }
+  if (intro.subjectMatter) {
+    parts.push(renderIndentedParagraph(`${loc.subjectMatter} ${intro.subjectMatter}`));
+  }
+  if (intro.methods) {
+    parts.push(renderIndentedParagraph(`${loc.methods} ${intro.methods}`));
+  }
+  if (intro.significance) {
+    parts.push(renderIndentedParagraph(`${loc.significance} ${intro.significance}`));
+  }
+  if (intro.structureOverview) {
+    parts.push(renderIndentedParagraph(`${loc.structureOverview} ${intro.structureOverview}`));
   }
 
   // CHAPTERS / SECTIONS + EMBEDDED TOPIC FIGURES
@@ -511,9 +565,12 @@ export function buildAcademicWordDocument(
   let figureIndex = 0;
 
   chapters.forEach((chapter, cIdx) => {
+    if (!isEssayOrArticle) {
+      parts.push('<hr class="doc-page-break" />');
+    }
     const chapterHeading = `${chapter.code ? `${chapter.code}. ` : `${loc.chapterCode(cIdx)} `}${chapter.title}`;
     parts.push(
-      `<h2 style="text-align:center;margin:18pt 0 10pt 0;">${escapeHtml(chapterHeading.toUpperCase())}</h2>`
+      `<h2 style="text-align:center;margin:0 0 12pt 0;">${escapeHtml(chapterHeading.toUpperCase())}</h2>`
     );
     const sections = Array.isArray(chapter.sections) ? chapter.sections : [];
     sections.forEach((sec, sIdx) => {
@@ -537,6 +594,9 @@ export function buildAcademicWordDocument(
         );
       }
     });
+    if (chapter.chapterSummary && chapter.chapterSummary.trim()) {
+      parts.push(renderIndentedParagraph(`${loc.chapterSummaryLabel} ${chapter.chapterSummary}`));
+    }
   });
 
   if (figureIndex < topicImages.length) {
@@ -550,7 +610,7 @@ export function buildAcademicWordDocument(
   if (tbl && Array.isArray(tbl.headers) && tbl.headers.length > 0 && Array.isArray(tbl.rows) && tbl.rows.length > 0) {
     if (tbl.caption) {
       parts.push(
-        `<p style="text-align:right;font-style:italic;margin:12pt 0 4pt 0;">${escapeHtml(tbl.caption)}</p>`
+        `<p style="text-align:right;font-style:italic;margin:14pt 0 4pt 0;">${escapeHtml(tbl.caption)}</p>`
       );
     }
     parts.push('<table><thead><tr>');
@@ -570,15 +630,29 @@ export function buildAcademicWordDocument(
     parts.push('</tbody></table>');
   }
 
-  // CONCLUSION
+  // CONCLUSION & RECOMMENDATIONS
   const conclusion = Array.isArray(data.conclusion) ? data.conclusion : [];
-  if (conclusion.length > 0) {
-    parts.push(`<h2 style="text-align:center;margin:18pt 0 10pt 0;">${escapeHtml(loc.conclusion)}</h2>`);
+  const recommendations = Array.isArray(data.recommendations)
+    ? data.recommendations.filter((r) => typeof r === 'string' && r.trim().length > 0)
+    : [];
+  if (conclusion.length > 0 || recommendations.length > 0) {
+    if (!isEssayOrArticle) {
+      parts.push('<hr class="doc-page-break" />');
+    }
+    parts.push(`<h2 style="text-align:center;margin:0 0 12pt 0;">${escapeHtml(conclusionHeading)}</h2>`);
     conclusion.forEach((p) => {
       if (p && p.trim()) {
         parts.push(renderIndentedParagraph(p));
       }
     });
+    if (recommendations.length > 0) {
+      parts.push(renderIndentedParagraph(loc.recommendationsIntro));
+      parts.push('<ol>');
+      recommendations.forEach((rec) => {
+        parts.push(`<li style="text-align:justify;line-height:1.5;margin-bottom:5pt;">${escapeHtml(rec.trim())}</li>`);
+      });
+      parts.push('</ol>');
+    }
   }
 
   // REFERENCES
@@ -588,7 +662,7 @@ export function buildAcademicWordDocument(
       parts.push('<hr class="doc-page-break" />');
     }
     parts.push(
-      `<h2 style="text-align:center;margin:16pt 0 10pt 0;">${escapeHtml(loc.references)}</h2>`
+      `<h2 style="text-align:center;margin:0 0 12pt 0;">${escapeHtml(loc.references)}</h2>`
     );
     parts.push('<ol>');
     refs.forEach((ref) => {
