@@ -88,6 +88,7 @@ import {
 
 type AiServiceId =
   | 'academic_wave_pptx'
+  | 'academic_editorial_pptx'
   | 'white_card_pptx'
   | 'ai_canvas_design'
   | 'independent_work_word'
@@ -263,6 +264,10 @@ const COMPACT_SCHEMA_GUIDES: Record<string, string> = {
     '{"deckTitle":"...","deckSubtitle":"...","institution":"...","direction":"...","footerTopic":"...","topicImageQueries":["english concrete visual query 1","english concrete visual query 2","english concrete visual query 3"],"planItems":[{"tag":"01","title":"..."}],"slides":[{"tag":"01","title":"...","subtitle":"","imageKeyword":"english concrete photo query","layout":"split_image_right|split_image_left|three_columns|timeline|table|grid_2x2|steps|case_analysis|schedule|highlight_note","blocks":[{"heading":"...","body":"...","badge":""}],"tableHeaders":[],"tableRows":[],"footerCallout":""}],"references":["..."]}',
   slaydcanva_deck_part2:
     '{"slides":[{"tag":"10","title":"...","subtitle":"","imageKeyword":"english concrete photo query","layout":"three_columns|timeline|table|grid_2x2|steps|case_analysis|schedule|highlight_note|split_image_right|split_image_left","blocks":[{"heading":"...","body":"...","badge":""}],"tableHeaders":[],"tableRows":[],"footerCallout":""}],"references":["..."]}',
+  slaydcanva_editorial_deck:
+    '{"deckTitle":"...","deckSubtitle":"...","institution":"...","direction":"...","footerTopic":"...","planItems":[{"tag":"TOPIC 01","title":"..."}],"slides":[{"tag":"TOPIC 01","title":"...","subtitle":"...","questionPrompt":"","layout":"editorial_diagram_split|table|editorial_pillars_3|editorial_matrix_3x2|editorial_grid_plus_stack|editorial_contrast_banner","blocks":[{"heading":"...","body":"...","badge":""}],"tableHeaders":[],"tableRows":[],"footerCallout":"","diagramHeader":"","diagramLeft":"","diagramRight":"","diagramPrinciple":"","extraNotes":[]}],"synthesisTitle":"...","synthesisItems":[{"quote":"...","answer":"...","explanation":"..."}],"references":["..."]}',
+  slaydcanva_editorial_deck_part2:
+    '{"slides":[{"tag":"TOPIC 06","title":"...","subtitle":"...","questionPrompt":"","layout":"editorial_diagram_split|table|editorial_pillars_3|editorial_matrix_3x2|editorial_grid_plus_stack|editorial_contrast_banner","blocks":[{"heading":"...","body":"...","badge":""}],"tableHeaders":[],"tableRows":[],"footerCallout":"","diagramHeader":"","diagramLeft":"","diagramRight":"","diagramPrinciple":"","extraNotes":[]}],"synthesisTitle":"...","synthesisItems":[{"quote":"...","answer":"...","explanation":"..."}],"references":["..."]}',
   slaydcanva_notebook:
     '{"coverTitle":"...","coverSubtitle":"...","sectionTitle":"...","tasks":[{"sectionLabel":"A. Section","title":"...","lines":["line 1","line 2"]}]}',
   slaydcanva_infographic:
@@ -1429,6 +1434,120 @@ const SLIDE_PART2_SCHEMA = {
   required: ['slides', 'references'],
 };
 
+const EDITORIAL_SLIDE_ITEM_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    tag: { type: Type.STRING },
+    title: { type: Type.STRING },
+    subtitle: { type: Type.STRING },
+    questionPrompt: { type: Type.STRING },
+    layout: {
+      type: Type.STRING,
+      description:
+        'One of: editorial_diagram_split, table, editorial_pillars_3, editorial_matrix_3x2, editorial_grid_plus_stack, editorial_contrast_banner',
+    },
+    blocks: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          heading: { type: Type.STRING },
+          body: { type: Type.STRING },
+          badge: { type: Type.STRING },
+        },
+        required: ['heading', 'body'],
+      },
+    },
+    tableHeaders: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+    tableRows: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+      },
+    },
+    footerCallout: { type: Type.STRING },
+    diagramHeader: { type: Type.STRING },
+    diagramLeft: { type: Type.STRING },
+    diagramRight: { type: Type.STRING },
+    diagramPrinciple: { type: Type.STRING },
+    extraNotes: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+  },
+  required: ['tag', 'title', 'layout', 'blocks'],
+};
+
+const EDITORIAL_SYNTHESIS_ITEM_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    quote: { type: Type.STRING },
+    answer: { type: Type.STRING },
+    explanation: { type: Type.STRING },
+  },
+  required: ['quote', 'answer', 'explanation'],
+};
+
+const EDITORIAL_SLIDE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    deckTitle: { type: Type.STRING },
+    deckSubtitle: { type: Type.STRING },
+    institution: { type: Type.STRING },
+    direction: { type: Type.STRING },
+    footerTopic: { type: Type.STRING },
+    planItems: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          tag: { type: Type.STRING },
+          title: { type: Type.STRING },
+        },
+        required: ['tag', 'title'],
+      },
+    },
+    slides: {
+      type: Type.ARRAY,
+      items: EDITORIAL_SLIDE_ITEM_SCHEMA,
+    },
+    synthesisTitle: { type: Type.STRING },
+    synthesisItems: {
+      type: Type.ARRAY,
+      items: EDITORIAL_SYNTHESIS_ITEM_SCHEMA,
+    },
+    references: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+  },
+  required: ['deckTitle', 'deckSubtitle', 'footerTopic', 'planItems', 'slides'],
+};
+
+const EDITORIAL_PART2_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    slides: {
+      type: Type.ARRAY,
+      items: EDITORIAL_SLIDE_ITEM_SCHEMA,
+    },
+    synthesisTitle: { type: Type.STRING },
+    synthesisItems: {
+      type: Type.ARRAY,
+      items: EDITORIAL_SYNTHESIS_ITEM_SCHEMA,
+    },
+    references: {
+      type: Type.ARRAY,
+      items: { type: Type.STRING },
+    },
+  },
+  required: ['slides'],
+};
+
 const NOTEBOOK_RESPONSE_SCHEMA = {
   type: Type.OBJECT,
   properties: {
@@ -2165,6 +2284,38 @@ function sanitizeSlideItems(
         )
       : [],
   }));
+}
+
+function sanitizeEditorialSlideItems(
+  slides: Array<Record<string, unknown>>,
+  lang: AiLanguage = 'uz'
+): Array<Record<string, unknown>> {
+  return sanitizeSlideItems(slides, lang).map((s) => ({
+    ...s,
+    questionPrompt: s.questionPrompt ? coercePlainText(s.questionPrompt) : '',
+    diagramHeader: s.diagramHeader ? coercePlainText(s.diagramHeader) : '',
+    diagramLeft: s.diagramLeft ? coercePlainText(s.diagramLeft) : '',
+    diagramRight: s.diagramRight ? coercePlainText(s.diagramRight) : '',
+    diagramPrinciple: s.diagramPrinciple ? coercePlainText(s.diagramPrinciple) : '',
+    extraNotes: Array.isArray(s.extraNotes)
+      ? s.extraNotes.map((n) => coercePlainText(n)).filter(Boolean)
+      : [],
+  }));
+}
+
+function sanitizeEditorialSynthesis(items: unknown): Array<{ quote: string; answer: string; explanation: string }> {
+  if (!Array.isArray(items)) return [];
+  return items
+    .slice(0, 4)
+    .map((item) => {
+      const rec = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      return {
+        quote: coercePlainText(rec.quote),
+        answer: coercePlainText(rec.answer),
+        explanation: coercePlainText(rec.explanation),
+      };
+    })
+    .filter((item) => item.quote || item.answer || item.explanation);
 }
 
 function isLightCanvasHex(hex: string): boolean {
@@ -3610,6 +3761,236 @@ ${isFinalPart ? `- Dedicate ONLY the final slide (${loc.sectionTag(part1DoneCoun
       return;
     }
 
+    if (body.serviceId === 'academic_editorial_pptx') {
+      const totalSlides = Math.min(30, Math.max(5, Number(body.slideCount) || 7));
+      const totalContentCount = Math.max(2, totalSlides - 2);
+      const splitMode = body.splitMode || 'single';
+      const planCount = Math.min(9, totalContentCount);
+
+      const editorialLayoutGuide = `
+EDITORIAL LAYOUT ROTATION RULES (rotate these 6 layouts so NO two consecutive slides share the same layout):
+1) "editorial_diagram_split":
+   - blocks: EXACTLY 3 items: blocks[0] = core definition/summary (25-40 words), blocks[1] & blocks[2] = 2 complementary sub-concepts (each heading, 16-24 word body, badge = short quoted example or formula).
+   - questionPrompt: 1 crisp diagnostic question or contrast prompt.
+   - diagramHeader: short title for right structural schematic box.
+   - diagramLeft & diagramRight: 2 concise contrasted structural nodes (e.g. "A + B -> Result" or concise category label + mini example).
+   - diagramPrinciple: 1-sentence core governing principle shown inside bottom inset box.
+2) "table":
+   - tableHeaders: EXACTLY 3 concise column headers (Criterion / Type A / Type B).
+   - tableRows: 4 or 5 crisp rows x 3 cells comparing features, examples, or applications.
+   - blocks: []
+3) "editorial_pillars_3":
+   - blocks: EXACTLY 3 numbered pillars (heading, 18-30 word analytical body, badge = concise category code/tag).
+   - extraNotes: EXACTLY 3 short quoted examples or case citations (one matching each of the 3 pillars).
+4) "editorial_matrix_3x2":
+   - blocks: EXACTLY 6 distinct taxonomy items (heading, 14-22 word definition, badge = short italicized quote/example).
+5) "editorial_grid_plus_stack":
+   - blocks: EXACTLY 7 items: blocks[0..3] = 4 crisp concepts for left 2x2 cards (heading, 15-22 word body, badge = short tag); blocks[4..6] = 3 concrete case examples or sub-types for right ice-blue stacked panel (heading, badge = crisp quoted example).
+   - diagramHeader: concise title for the right stacked panel.
+6) "editorial_contrast_banner":
+   - blocks: EXACTLY 5 items: blocks[0] & blocks[1] = 2 top contrasting concepts (heading, 16-24 word body, badge = short label); blocks[2..4] = 3 concise diagnostic tests / rules inside bottom banner (heading, 14-22 word body).
+   - extraNotes: EXACTLY 2 short quoted example blocks corresponding to blocks[0] and blocks[1].
+`;
+
+      const buildEditorialPart1Prompt = (chunkCount: number, isSplit: boolean) => `
+Output language: ${loc.name}
+${loc.strictRule}
+Topic: "${topic}"
+Additional instructions: "${details || loc.defaultDetailsSlide}"
+Institution: "${institution || loc.defaultInstitution}"
+Subject / Direction: "${subject || loc.defaultSubject}"
+${toneGuide.promptRule}
+${
+  isSplit
+    ? `This is Part 1 of a ${totalSlides}-slide Academic Editorial paper presentation. Generate the presentation metadata, Presentation Contents grid (${planCount} items), and ONLY the first ${chunkCount} content slides (remaining content slides and the final synthesis slide follow in continuation calls).`
+    : `Total content slides required: EXACTLY ${chunkCount} content slides (plus Slide 1 Cover with Contents Grid, and Final Slide 2x2 Synthesis & Self-Check).`
+}
+
+Task: Create an authoritative, scholarly editorial-paper presentation as JSON written strictly in ${loc.name}.
+Rules:
+- planItems: EXACTLY ${planCount} structured outline cards covering the entire presentation sequentially (${loc.sectionTag(1)} .. ${loc.sectionTag(planCount)}).
+- slides: MUST contain EXACTLY ${chunkCount} content slides (${loc.sectionTag(1)} through ${loc.sectionTag(chunkCount)}).
+${editorialLayoutGuide}
+${
+  isSplit
+    ? '- synthesisItems: [] (leave empty in Part 1; final part will generate it).'
+    : `- synthesisTitle: short scholarly heading for the final 2x2 Synthesis & Classification Check slide in ${loc.name}.
+- synthesisItems: EXACTLY 4 rich review/classification items, each with:
+  - quote: concise illustrative case, sentence, formula, or problem statement (10-18 words)
+  - answer: short classification label or verdict (4-8 words)
+  - explanation: clear 18-26 word analytical explanation strictly in ${loc.name}`
+}
+- references: ${isSplit ? '[]' : '3-5 scholarly references in ' + loc.name}.
+- STRICT RULE: Never mention slide count or AI in any title or text. Every word must be clean, accurate ${loc.name}.
+`;
+
+      const buildEditorialPart2Prompt = (
+        doneCount: number,
+        needCount: number,
+        prev: GeneratePreviousContext,
+        stageLabel = loc.stageFinal,
+        isFinalPart = true
+      ) => {
+        const prevSlideLines = (prev.previousSlides || [])
+          .map((s, idx) => `${idx + 1}. ${s.tag || loc.sectionTag(idx + 1)} — ${s.title || ''}`)
+          .join('\n');
+        const planLines = (prev.planItems || [])
+          .map((p, idx) => `${p.tag || `0${idx + 1}`}: ${p.title || ''}`)
+          .join(' | ');
+
+        return `
+Output language: ${loc.name}
+${loc.strictRule}
+Topic: "${topic}"
+Presentation Title: "${prev.deckTitle || topic}"
+Presentation Contents Outline: ${planLines || topic}
+${toneGuide.promptRule}
+PREVIOUSLY GENERATED SLIDES (do NOT repeat):
+${prevSlideLines}
+
+TASK (${stageLabel}):
+Continuing directly from slide #${doneCount}, generate EXACTLY ${needCount} NEW editorial content slides (${loc.sectionTag(doneCount + 1)} to ${loc.sectionTag(doneCount + needCount)}) strictly in ${loc.name}${
+          isFinalPart
+            ? ', PLUS synthesisTitle and 4 synthesisItems for the final 2x2 Synthesis & Classification Check slide.'
+            : ' (another part follows, leave synthesisItems empty).'
+        }
+${editorialLayoutGuide}
+- slides MUST contain EXACTLY ${needCount} items starting with tag "${loc.sectionTag(doneCount + 1)}".
+- ${isFinalPart ? 'synthesisTitle + synthesisItems MUST contain EXACTLY 4 analytical check cards (quote, answer, explanation).' : 'synthesisItems: []'}
+- references: ${isFinalPart ? '3-5 authoritative scholarly references' : '[]'}.
+`;
+      };
+
+      if (splitMode === 'part1') {
+        const part1Count = Math.min(18, Math.max(2, Number(body.part1Count) || Math.ceil(totalContentCount / 2)));
+        const data = (await generateStructuredJson({
+          schemaName: 'slaydcanva_editorial_deck',
+          prompt: buildEditorialPart1Prompt(part1Count, true),
+          systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Return only valid JSON strictly matching the schema.`,
+          responseSchema: EDITORIAL_SLIDE_SCHEMA,
+          thinkingLevel: ThinkingLevel.MEDIUM,
+          trace,
+        })) as Record<string, unknown>;
+
+        const rawSlides = Array.isArray(data.slides)
+          ? (data.slides as Array<Record<string, unknown>>).slice(0, part1Count)
+          : [];
+        data.slides = sanitizeEditorialSlideItems(rawSlides, lang);
+        data.synthesisItems = [];
+        data.references = normalizeReferenceList(data.references);
+
+        sendAiJson({ serviceId: body.serviceId, splitMode: 'part1', data });
+        return;
+      }
+
+      if (
+        splitMode === 'part2' ||
+        splitMode === 'part3' ||
+        splitMode === 'part4' ||
+        splitMode === 'part5' ||
+        splitMode === 'part6'
+      ) {
+        const prev = body.previousContext || {};
+        const doneSoFar = Math.max(1, Number(body.part1Count) || prev.previousSlides?.length || Math.ceil(totalContentCount / 2));
+        const needCount = Math.min(18, Math.max(1, Number(body.part2Count) || (totalContentCount - doneSoFar)));
+        const isFinalPart = body.isFinalPart !== undefined ? Boolean(body.isFinalPart) : splitMode === 'part2' || splitMode === 'part4';
+        const stageLabel =
+          typeof body.partStageLabel === 'string' && body.partStageLabel.trim()
+            ? body.partStageLabel.trim()
+            : isFinalPart
+              ? loc.stageFinal
+              : loc.stageInterim;
+
+        const part2Data = (await generateStructuredJson({
+          schemaName: 'slaydcanva_editorial_deck_part2',
+          prompt: buildEditorialPart2Prompt(doneSoFar, needCount, prev, stageLabel, isFinalPart),
+          systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Continue seamlessly from prior slides and return ONLY valid JSON.`,
+          responseSchema: EDITORIAL_PART2_SCHEMA,
+          thinkingLevel: ThinkingLevel.MEDIUM,
+          trace,
+        })) as Record<string, unknown>;
+
+        const rawPart2Slides = Array.isArray(part2Data.slides)
+          ? (part2Data.slides as Array<Record<string, unknown>>).slice(0, needCount)
+          : [];
+        part2Data.slides = sanitizeEditorialSlideItems(rawPart2Slides, lang);
+        part2Data.synthesisTitle = isFinalPart && part2Data.synthesisTitle ? coercePlainText(part2Data.synthesisTitle) : '';
+        part2Data.synthesisItems = isFinalPart ? sanitizeEditorialSynthesis(part2Data.synthesisItems) : [];
+        part2Data.references = isFinalPart ? normalizeReferenceList(part2Data.references) : [];
+
+        sendAiJson({ serviceId: body.serviceId, splitMode, data: part2Data });
+        return;
+      }
+
+      if (totalSlides > 11) {
+        const part1Count = Math.ceil(totalContentCount / 2);
+        const part2Count = totalContentCount - part1Count;
+
+        const data1 = (await generateStructuredJson({
+          schemaName: 'slaydcanva_editorial_deck',
+          prompt: buildEditorialPart1Prompt(part1Count, true),
+          systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Return only valid JSON strictly matching the schema.`,
+          responseSchema: EDITORIAL_SLIDE_SCHEMA,
+          thinkingLevel: ThinkingLevel.MEDIUM,
+          trace,
+        })) as Record<string, unknown>;
+
+        const slides1 = Array.isArray(data1.slides)
+          ? (data1.slides as Array<Record<string, unknown>>).slice(0, part1Count)
+          : [];
+
+        const part2Data = (await generateStructuredJson({
+          schemaName: 'slaydcanva_editorial_deck_part2',
+          prompt: buildEditorialPart2Prompt(part1Count, part2Count, {
+            deckTitle: typeof data1.deckTitle === 'string' ? data1.deckTitle : topic,
+            planItems: Array.isArray(data1.planItems)
+              ? (data1.planItems as Array<{ tag?: string; title?: string }>)
+              : [],
+            previousSlides: slides1.map((s) => ({
+              tag: typeof s.tag === 'string' ? s.tag : '',
+              title: typeof s.title === 'string' ? s.title : '',
+            })),
+          }),
+          systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Continue seamlessly from Part 1 and return ONLY valid JSON.`,
+          responseSchema: EDITORIAL_PART2_SCHEMA,
+          thinkingLevel: ThinkingLevel.MEDIUM,
+          trace,
+        })) as Record<string, unknown>;
+
+        const slides2 = Array.isArray(part2Data.slides)
+          ? (part2Data.slides as Array<Record<string, unknown>>).slice(0, part2Count)
+          : [];
+        data1.slides = sanitizeEditorialSlideItems([...slides1, ...slides2], lang);
+        data1.synthesisTitle = part2Data.synthesisTitle ? coercePlainText(part2Data.synthesisTitle) : '';
+        data1.synthesisItems = sanitizeEditorialSynthesis(part2Data.synthesisItems);
+        const refs2 = normalizeReferenceList(part2Data.references);
+        data1.references = refs2.length > 0 ? refs2 : normalizeReferenceList(data1.references);
+
+        sendAiJson({ serviceId: body.serviceId, data: data1 });
+        return;
+      }
+
+      const data = (await generateStructuredJson({
+        schemaName: 'slaydcanva_editorial_deck',
+        prompt: buildEditorialPart1Prompt(totalContentCount, false),
+        systemInstruction: `${toneGuide.systemRole} ${loc.systemLanguageLock} Return only valid JSON strictly matching the schema.`,
+        responseSchema: EDITORIAL_SLIDE_SCHEMA,
+        thinkingLevel: ThinkingLevel.MEDIUM,
+        trace,
+      })) as Record<string, unknown>;
+
+      const rawSlides = Array.isArray(data.slides)
+        ? (data.slides as Array<Record<string, unknown>>).slice(0, totalContentCount)
+        : [];
+      data.slides = sanitizeEditorialSlideItems(rawSlides, lang);
+      data.synthesisTitle = data.synthesisTitle ? coercePlainText(data.synthesisTitle) : '';
+      data.synthesisItems = sanitizeEditorialSynthesis(data.synthesisItems);
+      data.references = normalizeReferenceList(data.references);
+
+      sendAiJson({ serviceId: body.serviceId, data });
+      return;
+    }
+
     if (body.serviceId === 'stitched_notebook_pdf') {
       const taskCount = Math.min(8, Math.max(2, Number(body.taskCount) || 4));
       const prompt = `
@@ -4601,12 +4982,18 @@ function sanitizePricingSettings(raw: unknown): AppPricingSettings {
     return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
   };
   const d = DEFAULT_PRICING_SETTINGS.services;
+  const edDef = d.academic_editorial_pptx ?? d.academic_wave_pptx;
   return {
     services: {
       academic_wave_pptx: {
         basePrice: clampInt(rawSrv.academic_wave_pptx?.basePrice, d.academic_wave_pptx.basePrice),
         baseLimit: clampInt(rawSrv.academic_wave_pptx?.baseLimit, d.academic_wave_pptx.baseLimit, 3, 20),
         extraStepPrice: clampInt(rawSrv.academic_wave_pptx?.extraStepPrice, d.academic_wave_pptx.extraStepPrice),
+      },
+      academic_editorial_pptx: {
+        basePrice: clampInt(rawSrv.academic_editorial_pptx?.basePrice, edDef.basePrice),
+        baseLimit: clampInt(rawSrv.academic_editorial_pptx?.baseLimit, edDef.baseLimit, 3, 20),
+        extraStepPrice: clampInt(rawSrv.academic_editorial_pptx?.extraStepPrice, edDef.extraStepPrice),
       },
       white_card_pptx: {
         basePrice: clampInt(rawSrv.white_card_pptx?.basePrice, d.white_card_pptx.basePrice),
@@ -4668,8 +5055,12 @@ async function savePricingSettings(next: AppPricingSettings): Promise<AppPricing
 
 function calculateServerServicePrice(body: GenerateRequestBody, pricing: AppPricingSettings): number {
   const s = pricing.services;
-  if (body.serviceId === 'academic_wave_pptx' || body.serviceId === 'white_card_pptx') {
-    const cfg = s[body.serviceId];
+  if (
+    body.serviceId === 'academic_wave_pptx' ||
+    body.serviceId === 'academic_editorial_pptx' ||
+    body.serviceId === 'white_card_pptx'
+  ) {
+    const cfg = s[body.serviceId] || DEFAULT_PRICING_SETTINGS.services[body.serviceId] || s.academic_wave_pptx;
     const count = Math.min(30, Math.max(5, Number(body.slideCount) || 7));
     if (count <= cfg.baseLimit) return cfg.basePrice;
     return cfg.basePrice + (count - cfg.baseLimit) * cfg.extraStepPrice;

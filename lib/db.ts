@@ -71,6 +71,7 @@ export interface AdminProjectRow extends DbProjectSummary {
 
 export interface ServicePricingConfig {
   academic_wave_pptx: { basePrice: number; baseLimit: number; extraStepPrice: number };
+  academic_editorial_pptx?: { basePrice: number; baseLimit: number; extraStepPrice: number };
   white_card_pptx: { basePrice: number; baseLimit: number; extraStepPrice: number };
   ai_canvas_design: { basePrice: number; baseLimit: number; extraStepPrice: number };
   teacher_lesson_pack?: { basePrice: number; baseLimit: number; extraStepPrice: number };
@@ -291,6 +292,7 @@ export interface DbBroadcastLog {
 export const DEFAULT_PRICING_SETTINGS: AppPricingSettings = {
   services: {
     academic_wave_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
+    academic_editorial_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
     white_card_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
     ai_canvas_design: { basePrice: 3000, baseLimit: 3, extraStepPrice: 500 },
     teacher_lesson_pack: { basePrice: 5000, baseLimit: 7, extraStepPrice: 500 },

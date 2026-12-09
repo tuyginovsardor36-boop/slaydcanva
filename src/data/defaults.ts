@@ -254,6 +254,7 @@ export const INITIAL_WORD_HTML = `<h1>Hujjat sarlavhasi</h1>
 export const DEFAULT_PRICING_SETTINGS: AppPricingSettings = {
   services: {
     academic_wave_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
+    academic_editorial_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
     white_card_pptx: { basePrice: 4000, baseLimit: 7, extraStepPrice: 500 },
     ai_canvas_design: { basePrice: 3000, baseLimit: 3, extraStepPrice: 500 },
     teacher_lesson_pack: { basePrice: 5000, baseLimit: 7, extraStepPrice: 500 },
@@ -275,8 +276,12 @@ export function computeServicePrice(
   pricing: AppPricingSettings = DEFAULT_PRICING_SETTINGS
 ): number {
   const s = pricing?.services || DEFAULT_PRICING_SETTINGS.services;
-  if (serviceId === 'academic_wave_pptx' || serviceId === 'white_card_pptx') {
-    const cfg = s[serviceId] || DEFAULT_PRICING_SETTINGS.services[serviceId];
+  if (
+    serviceId === 'academic_wave_pptx' ||
+    serviceId === 'academic_editorial_pptx' ||
+    serviceId === 'white_card_pptx'
+  ) {
+    const cfg = s[serviceId] || DEFAULT_PRICING_SETTINGS.services[serviceId] || s.academic_wave_pptx;
     const safe = Math.min(30, Math.max(5, Math.round(count || cfg.baseLimit)));
     if (safe <= cfg.baseLimit) return cfg.basePrice;
     return cfg.basePrice + (safe - cfg.baseLimit) * cfg.extraStepPrice;

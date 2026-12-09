@@ -25,6 +25,17 @@ export const AI_SERVICES: AiServiceDefinition[] = [
     badgeColor: '#F59E0B',
   },
   {
+    id: 'academic_editorial_pptx',
+    category: 'slides',
+    title: "Slayd · Akademik Qog'oz (Editorial)",
+    shortTitle: 'Akademik Editorial',
+    subtitle: "Qog'oz foni, serif sarlavhalar, sxema va tahlil kartalari",
+    formatLabel: 'PPTX · PDF',
+    price: 4000,
+    targetMode: 'pptx',
+    badgeColor: '#1E3A8A',
+  },
+  {
     id: 'white_card_pptx',
     category: 'slides',
     title: 'Slayd · Oq kartochkali',

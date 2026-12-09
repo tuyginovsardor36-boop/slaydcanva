@@ -47,10 +47,12 @@ import {
 } from '../utils/academicWordBuilder';
 import { getTelegramAuthHeaders } from '../utils/telegramClient';
 import {
+  buildAcademicEditorialDeck,
   buildAcademicWaveDeck,
   buildFiveBlockInfographic,
   buildStitchedNotebookPdf,
   buildWhiteCardDeck,
+  EditorialSynthesisItem,
   GeneratedInfographicData,
   GeneratedNotebookData,
   GeneratedSlideDeckData,
@@ -351,6 +353,28 @@ export const ServiceThumbnail: React.FC<{ id: AiServiceId }> = ({ id }) => {
     );
   }
 
+  if (id === 'academic_editorial_pptx') {
+    return (
+      <div className="w-full h-20 rounded-lg overflow-hidden border border-slate-300 relative bg-[#FAF8F2] p-2 flex flex-col justify-between">
+        <div className="flex items-center justify-between border-b border-slate-200 pb-1">
+          <div className="h-1 w-12 rounded-full bg-[#1E40AF]" />
+          <div className="h-1 w-5 rounded-full bg-slate-400" />
+        </div>
+        <div className="h-2 w-24 rounded-xs bg-slate-900" />
+        <div className="grid grid-cols-12 gap-1.5 pt-0.5">
+          <div className="col-span-7 h-7 rounded-sm bg-white border border-slate-300 p-1 space-y-1">
+            <div className="h-1 w-8 rounded-xs bg-[#9A3412]" />
+            <div className="h-1 w-full rounded-xs bg-slate-300" />
+          </div>
+          <div className="col-span-5 h-7 rounded-sm bg-[#EFF6FF] border border-[#BFDBFE] p-1 space-y-1">
+            <div className="h-1 w-full rounded-xs bg-[#1E40AF]/80" />
+            <div className="h-1 w-3/4 rounded-xs bg-blue-300" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (id === 'white_card_pptx') {
     return (
       <div className="w-full h-20 rounded-lg overflow-hidden border border-slate-200 relative bg-white p-2">
@@ -470,8 +494,11 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
     }
   }, [profile.fullName, authorName]);
 
+  const isEditorialPptx = selectedService === 'academic_editorial_pptx';
   const isPptxService =
-    selectedService === 'academic_wave_pptx' || selectedService === 'white_card_pptx';
+    selectedService === 'academic_wave_pptx' ||
+    selectedService === 'academic_editorial_pptx' ||
+    selectedService === 'white_card_pptx';
   const isAiCanvasService = selectedService === 'ai_canvas_design';
   const isSlideGroup = isPptxService || isAiCanvasService;
   const isIndependentWork = selectedService === 'independent_work_word';
@@ -500,7 +527,11 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
 
   const pptxCfg =
     effectivePricing.services[
-      selectedService === 'white_card_pptx' ? 'white_card_pptx' : 'academic_wave_pptx'
+      selectedService === 'white_card_pptx'
+        ? 'white_card_pptx'
+        : selectedService === 'academic_editorial_pptx'
+          ? 'academic_editorial_pptx'
+          : 'academic_wave_pptx'
     ] || DEFAULT_PRICING_SETTINGS.services.academic_wave_pptx;
   const canvasCfg =
     effectivePricing.services.ai_canvas_design || DEFAULT_PRICING_SETTINGS.services.ai_canvas_design;
@@ -733,23 +764,25 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
 
     try {
       const chosenDocStyle = isEssayArticle ? essayStyle : academicStyle;
-      const effectiveIncludeImages = isAiCanvasService
-        ? includeTopicImages || photoBackgroundMode
-        : isPptxService
-          ? photoBackgroundMode
-          : undefined;
+      const effectiveIncludeImages = isEditorialPptx
+        ? false
+        : isAiCanvasService
+          ? includeTopicImages || photoBackgroundMode
+          : isPptxService
+            ? photoBackgroundMode
+            : undefined;
       const baseBody = {
         serviceId: selectedService,
         topic: cleanTopic,
         language,
         details: details.trim() || undefined,
-        designTheme: isSlideGroup ? designTheme : undefined,
+        designTheme: isSlideGroup && !isEditorialPptx ? designTheme : undefined,
         aiTone,
         taskCount: isNotebookService ? taskCount : undefined,
         sectionCount: isAcademicWordService ? activeSectionCount : undefined,
         academicStyle: isAcademicWordService ? chosenDocStyle : undefined,
         includeTopicImages: effectiveIncludeImages,
-        photoBackgroundMode: isSlideGroup ? photoBackgroundMode : undefined,
+        photoBackgroundMode: isSlideGroup && !isEditorialPptx ? photoBackgroundMode : undefined,
         institution: institution.trim() || undefined,
         faculty: faculty.trim() || undefined,
         department: department.trim() || undefined,
@@ -884,7 +917,9 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
         builtWordDoc = built.wordDoc;
         docTitle = built.docTitle;
       } else if (isSplitPptx) {
-        const totalContentCount = Math.max(2, effectiveSlideCount - 3);
+        const totalContentCount = isEditorialPptx
+          ? Math.max(2, effectiveSlideCount - 2)
+          : Math.max(2, effectiveSlideCount - 3);
         const targetPartSize = totalContentCount <= 10 ? Math.ceil(totalContentCount / 2) : 5;
         const numChunks = Math.min(6, Math.max(2, Math.ceil(totalContentCount / targetPartSize)));
         const chunkCounts = (() => {
@@ -927,6 +962,10 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
           ? part1Data.slides.slice(0, part1Count)
           : [];
         let finalRefs: string[] = part1Data.references || [];
+        let finalSynthesisTitle: string | undefined = part1Data.synthesisTitle;
+        let finalSynthesisItems: EditorialSynthesisItem[] = Array.isArray(part1Data.synthesisItems)
+          ? part1Data.synthesisItems
+          : [];
 
         for (let idx = 1; idx < chunkCounts.length; idx += 1) {
           const need = chunkCounts[idx];
@@ -964,12 +1003,22 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
           const nextData = nextRes.data as {
             slides?: GeneratedSlideItem[];
             references?: string[];
+            synthesisTitle?: string;
+            synthesisItems?: EditorialSynthesisItem[];
           };
           if (Array.isArray(nextData.slides)) {
             accumulatedSlides = [...accumulatedSlides, ...nextData.slides.slice(0, need)];
           }
-          if (isFinal && Array.isArray(nextData.references) && nextData.references.length > 0) {
-            finalRefs = nextData.references;
+          if (isFinal) {
+            if (Array.isArray(nextData.references) && nextData.references.length > 0) {
+              finalRefs = nextData.references;
+            }
+            if (nextData.synthesisTitle) {
+              finalSynthesisTitle = nextData.synthesisTitle;
+            }
+            if (Array.isArray(nextData.synthesisItems) && nextData.synthesisItems.length > 0) {
+              finalSynthesisItems = nextData.synthesisItems;
+            }
           }
         }
 
@@ -979,14 +1028,20 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
         const topicPhotos = Array.isArray(part1Data.topicImages) ? part1Data.topicImages : [];
         const mergedDeck: GeneratedSlideDeckData = {
           ...part1Data,
-          slides: distributeContentTopicPhotos(accumulatedSlides, topicPhotos),
+          slides: isEditorialPptx
+            ? accumulatedSlides
+            : distributeContentTopicPhotos(accumulatedSlides, topicPhotos),
           references: finalRefs,
+          synthesisTitle: finalSynthesisTitle,
+          synthesisItems: finalSynthesisItems,
         };
 
         builtPages =
           selectedService === 'academic_wave_pptx'
             ? buildAcademicWaveDeck(mergedDeck, meta)
-            : buildWhiteCardDeck(mergedDeck, meta);
+            : selectedService === 'academic_editorial_pptx'
+              ? buildAcademicEditorialDeck(mergedDeck, meta)
+              : buildWhiteCardDeck(mergedDeck, meta);
         docTitle = mergedDeck.deckTitle || cleanTopic;
       } else if (isSplitCanvas) {
         const numCanvasChunks = Math.min(6, Math.max(2, Math.ceil(effectiveCanvasCount / 4)));
@@ -1117,6 +1172,10 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
         if (selectedService === 'academic_wave_pptx') {
           const deckData = payload.data as GeneratedSlideDeckData;
           builtPages = buildAcademicWaveDeck(deckData, meta);
+          docTitle = deckData.deckTitle || cleanTopic;
+        } else if (selectedService === 'academic_editorial_pptx') {
+          const deckData = payload.data as GeneratedSlideDeckData;
+          builtPages = buildAcademicEditorialDeck(deckData, meta);
           docTitle = deckData.deckTitle || cleanTopic;
         } else if (selectedService === 'white_card_pptx') {
           const deckData = payload.data as GeneratedSlideDeckData;
@@ -1875,7 +1934,7 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <span className="block text-xs font-semibold text-zinc-900">Slayd andozasi</span>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                       {AI_SERVICES.filter((s) => s.category === 'slides').map((sub) => {
                         const active = selectedService === sub.id;
                         return (
@@ -1884,96 +1943,120 @@ export const AiServicesView: React.FC<AiServicesViewProps> = ({
                             type="button"
                             disabled={isGenerating}
                             onClick={() => onSelectService(sub.id)}
-                            className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold border transition-colors text-left ${
+                            className={`rounded-xl p-2 border transition-all text-left space-y-2 ${
                               active
-                                ? 'bg-zinc-900 text-white border-zinc-900'
-                                : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                                ? 'bg-zinc-900 text-white border-zinc-900 ring-2 ring-zinc-900/15'
+                                : 'bg-white text-zinc-800 border-zinc-200 hover:border-zinc-300'
                             }`}
                           >
-                            {sub.shortTitle}
+                            <ServiceThumbnail id={sub.id} />
+                            <div className="px-0.5">
+                              <div className="text-xs font-semibold truncate">{sub.shortTitle}</div>
+                              <div
+                                className={`text-[10px] truncate ${
+                                  active ? 'text-zinc-300' : 'text-zinc-500'
+                                }`}
+                              >
+                                {sub.formatLabel}
+                              </div>
+                            </div>
                           </button>
                         );
                       })}
                     </div>
                   </div>
 
-                  {/* Full 16:9 Background Photo Mode */}
-                  <label className="flex items-start gap-3 p-3.5 rounded-xl border border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100/60 cursor-pointer transition-colors">
-                    <input
-                      type="checkbox"
-                      checked={photoBackgroundMode}
-                      onChange={(e) => {
-                        setPhotoBackgroundMode(e.target.checked);
-                        if (e.target.checked) setIncludeTopicImages(true);
-                      }}
-                      className="mt-0.5 rounded border-zinc-300 text-red-600 focus:ring-red-500"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
-                        <ImageIcon className="w-4 h-4 text-red-600 shrink-0" />
-                        <span>Har bir slaydga to'liq 16:9 mavzu rasmi orqa fon qilinsin</span>
+                  {isEditorialPptx ? (
+                    <div className="rounded-xl border border-slate-300 bg-[#FAF8F2] p-3.5 space-y-1.5">
+                      <div className="text-xs font-bold text-[#0F172A]">
+                        Akademik Qog'oz (Editorial) maxsus uslubi faol
                       </div>
-                      <p className="text-[11px] text-zinc-500 mt-0.5">
-                        Mavzuga mos real rasmlar butun slayd orqa foniga joylanib, ustiga tiniq o'qiladigan qora-shaffof kartalar qo'yiladi.
+                      <p className="text-[11px] text-slate-600 leading-relaxed">
+                        Issiq fil suyagi qog'oz foni, serif sarlavhalar, tizimli diagramma bloklari,
+                        solishtirma jadvallar va yakuniy tahlil kartochkalari bilan avtomatik tayyorlanadi.
                       </p>
                     </div>
-                  </label>
+                  ) : (
+                    <>
+                      {/* Full 16:9 Background Photo Mode */}
+                      <label className="flex items-start gap-3 p-3.5 rounded-xl border border-zinc-200 bg-zinc-50/70 hover:bg-zinc-100/60 cursor-pointer transition-colors">
+                        <input
+                          type="checkbox"
+                          checked={photoBackgroundMode}
+                          onChange={(e) => {
+                            setPhotoBackgroundMode(e.target.checked);
+                            if (e.target.checked) setIncludeTopicImages(true);
+                          }}
+                          className="mt-0.5 rounded border-zinc-300 text-red-600 focus:ring-red-500"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
+                            <ImageIcon className="w-4 h-4 text-red-600 shrink-0" />
+                            <span>Har bir slaydga to'liq 16:9 mavzu rasmi orqa fon qilinsin</span>
+                          </div>
+                          <p className="text-[11px] text-zinc-500 mt-0.5">
+                            Mavzuga mos real rasmlar butun slayd orqa foniga joylanib, ustiga tiniq o'qiladigan qora-shaffof kartalar qo'yiladi.
+                          </p>
+                        </div>
+                      </label>
 
-                  {isAiCanvasService && !photoBackgroundMode && (
-                    <label className="flex items-center gap-2.5 min-h-[44px] text-xs text-zinc-700 bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={includeTopicImages}
-                        onChange={(e) => setIncludeTopicImages(e.target.checked)}
-                        className="rounded border-zinc-300 text-red-600 focus:ring-red-500"
-                      />
-                      <span>Mavzuga mos real rasmlarni slayd yon blokiga joylashtirish</span>
-                    </label>
+                      {isAiCanvasService && !photoBackgroundMode && (
+                        <label className="flex items-center gap-2.5 min-h-[44px] text-xs text-zinc-700 bg-zinc-50 border border-zinc-200 rounded-xl px-3.5 py-2 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={includeTopicImages}
+                            onChange={(e) => setIncludeTopicImages(e.target.checked)}
+                            className="rounded border-zinc-300 text-red-600 focus:ring-red-500"
+                          />
+                          <span>Mavzuga mos real rasmlarni slayd yon blokiga joylashtirish</span>
+                        </label>
+                      )}
+
+                      {/* Theme Colors */}
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
+                            <Palette className="w-3.5 h-3.5 text-red-600" />
+                            <span>Rang palitrasi</span>
+                          </span>
+                          <span className="text-xs text-zinc-500">
+                            {SLIDE_THEMES.find((t) => t.id === designTheme)?.name}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {SLIDE_THEMES.map((theme) => {
+                            const selected = designTheme === theme.id;
+                            return (
+                              <button
+                                key={theme.id}
+                                type="button"
+                                disabled={isGenerating}
+                                onClick={() => setDesignTheme(theme.id)}
+                                className={`min-h-[44px] flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-all ${
+                                  selected
+                                    ? 'border-red-600 bg-red-50/50 ring-1 ring-red-500/20'
+                                    : 'border-zinc-200 bg-white hover:border-zinc-300'
+                                }`}
+                              >
+                                <span
+                                  className="w-5 h-5 rounded-md border border-black/15 shrink-0 flex items-center justify-center"
+                                  style={{ backgroundColor: theme.pageBg }}
+                                >
+                                  <span
+                                    className="w-2.5 h-2.5 rounded-full"
+                                    style={{ backgroundColor: theme.primaryAccent }}
+                                  />
+                                </span>
+                                <span className="text-xs font-medium text-zinc-800 truncate flex-1">
+                                  {theme.name}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </>
                   )}
-
-                  {/* Theme Colors */}
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
-                        <Palette className="w-3.5 h-3.5 text-red-600" />
-                        <span>Rang palitrasi</span>
-                      </span>
-                      <span className="text-xs text-zinc-500">
-                        {SLIDE_THEMES.find((t) => t.id === designTheme)?.name}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                      {SLIDE_THEMES.map((theme) => {
-                        const selected = designTheme === theme.id;
-                        return (
-                          <button
-                            key={theme.id}
-                            type="button"
-                            disabled={isGenerating}
-                            onClick={() => setDesignTheme(theme.id)}
-                            className={`min-h-[44px] flex items-center gap-2 px-2.5 py-2 rounded-xl border text-left transition-all ${
-                              selected
-                                ? 'border-red-600 bg-red-50/50 ring-1 ring-red-500/20'
-                                : 'border-zinc-200 bg-white hover:border-zinc-300'
-                            }`}
-                          >
-                            <span
-                              className="w-5 h-5 rounded-md border border-black/15 shrink-0 flex items-center justify-center"
-                              style={{ backgroundColor: theme.pageBg }}
-                            >
-                              <span
-                                className="w-2.5 h-2.5 rounded-full"
-                                style={{ backgroundColor: theme.primaryAccent }}
-                              />
-                            </span>
-                            <span className="text-xs font-medium text-zinc-800 truncate flex-1">
-                              {theme.name}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
                 </div>
               )}
 

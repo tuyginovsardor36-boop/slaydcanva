@@ -188,6 +188,7 @@ const SERVICE_LABELS: Array<{
   hasSteps: boolean;
 }> = [
   { key: 'academic_wave_pptx', title: 'Slayd · Akademik To‘lqin', unitLabel: 'slayd', hasSteps: true },
+  { key: 'academic_editorial_pptx', title: 'Slayd · Akademik Editorial (Qog‘oz)', unitLabel: 'slayd', hasSteps: true },
   { key: 'white_card_pptx', title: 'Slayd · Oq Karta', unitLabel: 'slayd', hasSteps: true },
   { key: 'ai_canvas_design', title: 'Slayd · AI Erkin Kanvas', unitLabel: 'slayd', hasSteps: true },
   { key: 'independent_work_word', title: 'Mustaqil ish (Referat) · Word', unitLabel: 'bob', hasSteps: true },

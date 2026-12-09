@@ -96,7 +96,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     {
       id: 'academic_wave_pptx',
       title: 'Slayd (Prezentatsiya va taqdimot)',
-      subtitle: 'Akademik, oq kartochkali yoki erkin dizayn uslublari',
+      subtitle: "Akademik, editorial qog'oz, oq kartochka yoki erkin dizayn",
       formatLabel: 'PPTX · PDF',
       basePrice: effectivePricing.services.academic_wave_pptx.basePrice,
     },

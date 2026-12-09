@@ -24,11 +24,28 @@ export interface GeneratedSlideItem {
     | 'schedule'
     | 'highlight_note'
     | 'split_image_right'
-    | 'split_image_left';
+    | 'split_image_left'
+    | 'editorial_diagram_split'
+    | 'editorial_pillars_3'
+    | 'editorial_matrix_3x2'
+    | 'editorial_grid_plus_stack'
+    | 'editorial_contrast_banner';
   blocks: SlideDeckBlock[];
   tableHeaders?: string[];
   tableRows?: string[][];
   footerCallout?: string;
+  questionPrompt?: string;
+  diagramHeader?: string;
+  diagramLeft?: string;
+  diagramRight?: string;
+  diagramPrinciple?: string;
+  extraNotes?: string[];
+}
+
+export interface EditorialSynthesisItem {
+  quote: string;
+  answer: string;
+  explanation: string;
 }
 
 export interface GeneratedSlideDeckData {
@@ -41,6 +58,8 @@ export interface GeneratedSlideDeckData {
   slides: GeneratedSlideItem[];
   references: string[];
   topicImages?: string[];
+  synthesisTitle?: string;
+  synthesisItems?: EditorialSynthesisItem[];
 }
 
 export interface GeneratedNotebookTask {
@@ -151,6 +170,15 @@ interface SlideLocaleStrings {
   infoDiagramC1: string;
   infoDiagramC2: string;
   infoDiagramC3: string;
+  // Editorial presentation
+  editorialContentsHeading: (count: number) => string;
+  editorialSlideLabel: (idx: number, total: number) => string;
+  editorialAnswerPrefix: string;
+  editorialDiagramDefault: string;
+  editorialSummaryTitle: string;
+  editorialSummaryTab: string;
+  editorialTopicLabel: (num: number) => string;
+  editorialCriterion: string;
 }
 
 const SLIDE_LOCALES: Record<AiLanguage, SlideLocaleStrings> = {
@@ -211,6 +239,14 @@ const SLIDE_LOCALES: Record<AiLanguage, SlideLocaleStrings> = {
     infoDiagramC1: 'Asosiy qism',
     infoDiagramC2: 'Tahlil nuqtasi',
     infoDiagramC3: 'Natija',
+    editorialContentsHeading: (count) => `Taqdimot tarkibi (${count} ta bo'lim):`,
+    editorialSlideLabel: (idx, total) => `${idx} / ${total}-slayd`,
+    editorialAnswerPrefix: 'Xulosa:',
+    editorialDiagramDefault: 'Tuzilmaviy sxema',
+    editorialSummaryTitle: "Umumlashtirish va Amaliy Tasnif",
+    editorialSummaryTab: 'Yakuniy tahlil',
+    editorialTopicLabel: (num) => `Bo'lim ${num}`,
+    editorialCriterion: 'Mezon',
   },
   ru: {
     presentationBadge: 'ПРЕЗЕНТАЦИЯ',
@@ -269,6 +305,14 @@ const SLIDE_LOCALES: Record<AiLanguage, SlideLocaleStrings> = {
     infoDiagramC1: 'Основной блок',
     infoDiagramC2: 'Точка анализа',
     infoDiagramC3: 'Результат',
+    editorialContentsHeading: (count) => `Содержание презентации (${count} разделов):`,
+    editorialSlideLabel: (idx, total) => `Слайд ${idx} из ${total}`,
+    editorialAnswerPrefix: 'Вывод:',
+    editorialDiagramDefault: 'Структурная схема',
+    editorialSummaryTitle: 'Обобщение и практический разбор',
+    editorialSummaryTab: 'Итоги',
+    editorialTopicLabel: (num) => `Вопрос ${num}`,
+    editorialCriterion: 'Критерий',
   },
   en: {
     presentationBadge: 'PRESENTATION',
@@ -327,6 +371,14 @@ const SLIDE_LOCALES: Record<AiLanguage, SlideLocaleStrings> = {
     infoDiagramC1: 'Core Element',
     infoDiagramC2: 'Key Metric',
     infoDiagramC3: 'Outcome',
+    editorialContentsHeading: (count) => `Presentation Contents (${count} Topics):`,
+    editorialSlideLabel: (idx, total) => `Slide ${idx} of ${total}`,
+    editorialAnswerPrefix: 'Answer:',
+    editorialDiagramDefault: 'Structural Diagram',
+    editorialSummaryTitle: 'Synthesis & Interactive Classification',
+    editorialSummaryTab: 'Synthesis',
+    editorialTopicLabel: (num) => `Topic ${num}`,
+    editorialCriterion: 'Criterion',
   },
   tr: {
     presentationBadge: 'SUNUM',
@@ -385,6 +437,14 @@ const SLIDE_LOCALES: Record<AiLanguage, SlideLocaleStrings> = {
     infoDiagramC1: 'Ana Unsur',
     infoDiagramC2: 'Analiz Noktası',
     infoDiagramC3: 'Sonuç',
+    editorialContentsHeading: (count) => `Sunum İçeriği (${count} Başlık):`,
+    editorialSlideLabel: (idx, total) => `Slayt ${idx} / ${total}`,
+    editorialAnswerPrefix: 'Sonuç:',
+    editorialDiagramDefault: 'Yapısal Şema',
+    editorialSummaryTitle: 'Sentez ve Uygulamalı Sınıflandırma',
+    editorialSummaryTab: 'Özet',
+    editorialTopicLabel: (num) => `Başlık ${num}`,
+    editorialCriterion: 'Ölçüt',
   },
 };
 
@@ -3425,6 +3485,1431 @@ export function buildWhiteCardDeck(
     background: hasRefsPhotoBg ? '#0F172A' : cardBg,
     backgroundImage: hasRefsPhotoBg ? refsBgPhoto : undefined,
     elements: refElements,
+  });
+
+  return pages;
+}
+
+// ============================================================================
+// BUILDER 2B: ACADEMIC EDITORIAL PAPER DECK (Warm Ivory, Serif, Diagrams)
+// ============================================================================
+
+type EditorialBgVariant = 'cover' | 'books' | 'blueprint' | 'botanical';
+
+function createEditorialPaperBgSvg(variant: EditorialBgVariant): string {
+  const baseDefs = `
+    <linearGradient id="edPaper" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#FCFAF5"/>
+      <stop offset="55%" stop-color="#FAF8F2"/>
+      <stop offset="100%" stop-color="#F5F1E7"/>
+    </linearGradient>
+    <pattern id="edDots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="0.7" fill="#CBD5E1" fill-opacity="0.45"/>
+    </pattern>
+  `;
+
+  let artLayer = '';
+  if (variant === 'cover') {
+    artLayer = `
+      <!-- Right edge subtle parchment page stack -->
+      <path d="M926 0 L960 0 L960 540 L926 540 C932 390, 922 180, 926 0 Z" fill="#EFECE3" fill-opacity="0.75"/>
+      <!-- Right-side editorial diagram & open book + pen sketch -->
+      <g opacity="0.52" stroke="#948B7B" fill="none" stroke-linecap="round" stroke-linejoin="round">
+        <!-- Upper branching hierarchy tree -->
+        <circle cx="775" cy="72" r="10" stroke-width="1.3"/>
+        <line x1="775" y1="82" x2="735" y2="112" stroke-width="1.1"/>
+        <line x1="775" y1="82" x2="815" y2="112" stroke-width="1.1"/>
+        <circle cx="735" cy="120" r="7" stroke-width="1.2"/>
+        <circle cx="815" cy="120" r="7" stroke-width="1.2"/>
+        <line x1="815" y1="127" x2="790" y2="158" stroke-width="1.1"/>
+        <line x1="815" y1="127" x2="848" y2="158" stroke-width="1.1"/>
+        <circle cx="790" cy="164" r="6" stroke-width="1.1"/>
+        <circle cx="848" cy="164" r="9" fill="#E8E1D3" fill-opacity="0.5" stroke-width="1.2"/>
+        <!-- Open Academic Book -->
+        <g transform="translate(652, 200) rotate(-14)">
+          <path d="M12 22 Q68 6 105 26 Q142 6 198 22 L198 118 Q142 104 105 122 Q68 104 12 118 Z" fill="#F4EFE4" stroke="#78716C" stroke-width="1.6"/>
+          <line x1="105" y1="26" x2="105" y2="122" stroke="#78716C" stroke-width="1.5"/>
+          <line x1="28" y1="44" x2="86" y2="41" stroke="#A8A29E" stroke-width="1.2"/>
+          <line x1="28" y1="56" x2="86" y2="53" stroke="#A8A29E" stroke-width="1.2"/>
+          <line x1="28" y1="68" x2="80" y2="65" stroke="#A8A29E" stroke-width="1.2"/>
+          <line x1="28" y1="80" x2="84" y2="77" stroke="#A8A29E" stroke-width="1.2"/>
+          <rect x="126" y="42" width="54" height="44" rx="4" stroke="#94A3B8" stroke-width="1.1"/>
+          <path d="M136 74 L148 56 L160 66 L172 52" stroke="#94A3B8" stroke-width="1.2"/>
+        </g>
+        <!-- Fountain Pen -->
+        <g transform="translate(868, 224) rotate(24)">
+          <rect x="0" y="0" width="14" height="96" rx="4" fill="#EFEBE0" stroke="#78716C" stroke-width="1.4"/>
+          <path d="M1 96 L7 118 L13 96 Z" fill="#E2DDD1" stroke="#78716C" stroke-width="1.4"/>
+          <line x1="7" y1="104" x2="7" y2="117" stroke="#78716C" stroke-width="1"/>
+          <line x1="3" y1="22" x2="11" y2="22" stroke="#78716C" stroke-width="1.3"/>
+        </g>
+        <!-- Lower branching tree -->
+        <circle cx="802" cy="364" r="10" stroke-width="1.3"/>
+        <line x1="802" y1="374" x2="758" y2="412" stroke-width="1.1"/>
+        <line x1="802" y1="374" x2="846" y2="412" stroke-width="1.1"/>
+        <circle cx="758" cy="418" r="7" stroke-width="1.1"/>
+        <circle cx="846" cy="418" r="7" stroke-width="1.1"/>
+        <line x1="846" y1="425" x2="824" y2="462" stroke-width="1"/>
+        <line x1="846" y1="425" x2="872" y2="462" stroke-width="1"/>
+        <circle cx="824" cy="468" r="5" stroke-width="1"/>
+        <circle cx="872" cy="468" r="5" stroke-width="1"/>
+      </g>
+    `;
+  } else if (variant === 'books') {
+    artLayer = `
+      <g opacity="0.16" stroke="#78716C" fill="#E7E1D3" stroke-width="1.4">
+        <rect x="740" y="54" width="150" height="22" rx="3"/>
+        <rect x="760" y="76" width="140" height="24" rx="3"/>
+        <rect x="720" y="100" width="165" height="22" rx="3"/>
+        <rect x="88" y="420" width="110" height="72" rx="4" fill="none"/>
+        <line x1="112" y1="420" x2="112" y2="492"/>
+        <line x1="138" y1="420" x2="138" y2="492"/>
+        <line x1="166" y1="420" x2="166" y2="492"/>
+      </g>
+    `;
+  } else if (variant === 'blueprint') {
+    artLayer = `
+      <g opacity="0.22" stroke="#94A3B8" fill="none" stroke-width="1.1">
+        <line x1="0" y1="108" x2="960" y2="108" stroke-dasharray="4 6"/>
+        <line x1="680" y1="38" x2="680" y2="502" stroke-dasharray="4 6"/>
+        <circle cx="480" cy="76" r="34"/>
+        <circle cx="480" cy="76" r="24" stroke-dasharray="2 3"/>
+        <path d="M770 462 L810 388 L850 462" stroke-width="1.4"/>
+        <circle cx="810" cy="388" r="5"/>
+        <path d="M750 450 A 75 75 0 0 1 870 450" stroke-dasharray="3 4"/>
+      </g>
+    `;
+  } else {
+    artLayer = `
+      <g opacity="0.24" stroke="#8A8273" fill="none" stroke-width="1.3" stroke-linecap="round">
+        <path d="M700 492 C740 445, 795 412, 876 382"/>
+        <path d="M754 446 C746 420, 766 402, 788 416 C776 438, 764 444, 754 446 Z" fill="#EAE4D7"/>
+        <path d="M792 424 C812 396, 838 398, 834 422 C818 430, 804 428, 792 424 Z" fill="#EAE4D7"/>
+        <path d="M826 406 C842 376, 870 374, 868 398 C852 408, 836 408, 826 406 Z" fill="#EAE4D7"/>
+        <path d="M744 458 C768 470, 788 462, 780 442" />
+      </g>
+    `;
+  }
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+    <defs>${baseDefs}</defs>
+    <rect width="960" height="540" fill="url(#edPaper)"/>
+    <rect width="960" height="540" fill="url(#edDots)"/>
+    ${artLayer}
+  </svg>`;
+  return svgToDataUri(svg);
+}
+
+export function buildAcademicEditorialDeck(
+  data: GeneratedSlideDeckData,
+  meta: TemplateMetadata = {}
+): CanvasPage[] {
+  const loc = SLIDE_LOCALES[meta.language || 'uz'];
+  const pages: CanvasPage[] = [];
+
+  const titleText = toPlainText(data.deckTitle, loc.topicFallback).trim() || loc.topicFallback;
+  const subtitleText =
+    toPlainText(data.deckSubtitle, loc.subtitleFallback).trim() || loc.subtitleFallback;
+  const subjectLabel =
+    toPlainText(meta.subject || data.direction || loc.presentationBadge).trim() ||
+    loc.presentationBadge;
+  const institutionLabel =
+    toPlainText(meta.institution || data.institution || loc.institutionDefault).trim();
+  const slides = Array.isArray(data.slides) ? data.slides : [];
+  const hasSynthesis = Array.isArray(data.synthesisItems) && data.synthesisItems.length >= 2;
+  const totalPages = 1 + slides.length + 1;
+
+  const inkDark = '#0F172A';
+  const bodySlate = '#334155';
+  const mutedSlate = '#475569';
+  const cobaltBlue = '#1E40AF';
+  const terracotta = '#9A3412';
+  const emeraldTeal = '#0F766E';
+  const iceBlueFill = '#EFF6FF';
+  const iceBlueStroke = '#BFDBFE';
+  const cardBorder = '#CBD5E1';
+  const dividerColor = '#E2E8F0';
+  const serifFont = 'Georgia, serif';
+  const sansFont = 'DM Sans, sans-serif';
+  const monoFont = 'JetBrains Mono, monospace';
+
+  const makeChrome = (breadcrumb: string, slideNum: number): CanvasElement[] => [
+    {
+      id: uid('txt'),
+      type: 'text',
+      x: 36,
+      y: 10,
+      width: 740,
+      height: 22,
+      text: truncateText(breadcrumb, 82),
+      fontFamily: sansFont,
+      fontSize: 11,
+      fontWeight: 'bold',
+      color: cobaltBlue,
+      textAlign: 'left',
+    },
+    {
+      id: uid('txt'),
+      type: 'text',
+      x: 800,
+      y: 10,
+      width: 124,
+      height: 22,
+      text: `${String(slideNum).padStart(2, '0')} / ${String(totalPages).padStart(2, '0')}`,
+      fontFamily: monoFont,
+      fontSize: 11,
+      color: mutedSlate,
+      textAlign: 'right',
+    },
+    {
+      id: uid('rect'),
+      type: 'rect',
+      x: 0,
+      y: 37,
+      width: 960,
+      height: 1,
+      fill: dividerColor,
+      stroke: 'transparent',
+      strokeWidth: 0,
+    },
+    {
+      id: uid('rect'),
+      type: 'rect',
+      x: 0,
+      y: 503,
+      width: 960,
+      height: 1,
+      fill: dividerColor,
+      stroke: 'transparent',
+      strokeWidth: 0,
+    },
+    {
+      id: uid('txt'),
+      type: 'text',
+      x: 36,
+      y: 513,
+      width: 660,
+      height: 20,
+      text: truncateText(titleText, 76),
+      fontFamily: sansFont,
+      fontSize: 11,
+      color: mutedSlate,
+      textAlign: 'left',
+    },
+    {
+      id: uid('txt'),
+      type: 'text',
+      x: 720,
+      y: 513,
+      width: 204,
+      height: 20,
+      text: loc.editorialSlideLabel(slideNum, totalPages),
+      fontFamily: monoFont,
+      fontSize: 11,
+      color: mutedSlate,
+      textAlign: 'right',
+    },
+  ];
+
+  // =========================================================================
+  // SLIDE 1: EDITORIAL COVER + PRESENTATION CONTENTS GRID
+  // =========================================================================
+  const contentsSource =
+    slides.length > 0
+      ? slides.map((s, idx) => ({
+          label: loc.editorialTopicLabel(idx + 1),
+          title: toPlainText(s.title, loc.sectionTitleFallback),
+        }))
+      : (data.planItems || []).map((p, idx) => ({
+          label: loc.editorialTopicLabel(idx + 1),
+          title: toPlainText(p.title, loc.sectionTitleFallback),
+        }));
+  const visibleContents = contentsSource.slice(0, 9);
+
+  const coverElements: CanvasElement[] = [
+    ...makeChrome(`${subjectLabel} · ${truncateText(titleText, 48)}`, 1),
+    {
+      id: uid('txt'),
+      type: 'text',
+      x: 36,
+      y: 66,
+      width: 556,
+      height: 20,
+      text: truncateText(
+        `${subjectLabel}${institutionLabel ? ` · ${institutionLabel}` : ''}`.toUpperCase(),
+        68
+      ),
+      fontFamily: monoFont,
+      fontSize: 10.5,
+      fontWeight: 'bold',
+      color: cobaltBlue,
+      textAlign: 'left',
+    },
+    {
+      id: uid('txt'),
+      type: 'text',
+      x: 36,
+      y: 92,
+      width: 560,
+      height: 88,
+      text: truncateText(titleText, 78),
+      fontFamily: serifFont,
+      fontSize: titleText.length > 42 ? 28 : 34,
+      fontWeight: 'bold',
+      color: inkDark,
+      lineHeight: 1.18,
+      textAlign: 'left',
+    },
+    {
+      id: uid('txt'),
+      type: 'text',
+      x: 36,
+      y: 186,
+      width: 548,
+      height: 64,
+      text: truncateText(subtitleText, 195),
+      fontFamily: sansFont,
+      fontSize: 13,
+      color: bodySlate,
+      lineHeight: 1.45,
+      textAlign: 'left',
+    },
+    {
+      id: uid('rect'),
+      type: 'rect',
+      x: 36,
+      y: 262,
+      width: 556,
+      height: 222,
+      fill: '#FFFFFF',
+      stroke: cardBorder,
+      strokeWidth: 1,
+      borderRadius: 10,
+    },
+    {
+      id: uid('txt'),
+      type: 'text',
+      x: 50,
+      y: 274,
+      width: 528,
+      height: 20,
+      text: loc.editorialContentsHeading(visibleContents.length),
+      fontFamily: sansFont,
+      fontSize: 11.5,
+      fontWeight: 'bold',
+      color: bodySlate,
+    },
+  ];
+
+  const useTwoRows = visibleContents.length <= 6;
+  const gridCols = 3;
+  const miniW = 166;
+  const miniH = useTwoRows ? 76 : 50;
+  const miniGapX = 12;
+  const miniGapY = useTwoRows ? 12 : 8;
+
+  visibleContents.forEach((item, idx) => {
+    const col = idx % gridCols;
+    const row = Math.floor(idx / gridCols);
+    const mx = 50 + col * (miniW + miniGapX);
+    const my = 302 + row * (miniH + miniGapY);
+    coverElements.push(
+      {
+        id: uid('rect'),
+        type: 'rect',
+        x: mx,
+        y: my,
+        width: miniW,
+        height: miniH,
+        fill: '#F8FAFC',
+        stroke: dividerColor,
+        strokeWidth: 1,
+        borderRadius: 6,
+      },
+      {
+        id: uid('txt'),
+        type: 'text',
+        x: mx + 10,
+        y: my + 7,
+        width: miniW - 20,
+        height: 15,
+        text: item.label,
+        fontFamily: sansFont,
+        fontSize: 10,
+        fontWeight: 'bold',
+        color: cobaltBlue,
+      },
+      {
+        id: uid('txt'),
+        type: 'text',
+        x: mx + 10,
+        y: my + 24,
+        width: miniW - 20,
+        height: miniH - 28,
+        text: truncateText(item.title, useTwoRows ? 46 : 30),
+        fontFamily: sansFont,
+        fontSize: 10,
+        color: bodySlate,
+        lineHeight: 1.25,
+      }
+    );
+  });
+
+  if (meta.authorName?.trim()) {
+    coverElements.push({
+      id: uid('txt'),
+      type: 'text',
+      x: 616,
+      y: 472,
+      width: 308,
+      height: 18,
+      text: `${loc.author}: ${truncateText(meta.authorName.trim(), 34)}`,
+      fontFamily: sansFont,
+      fontSize: 10.5,
+      color: mutedSlate,
+      textAlign: 'right',
+    });
+  }
+
+  pages.push({
+    id: uid('ed_cover'),
+    title: loc.titleTab,
+    background: '#FAF8F2',
+    backgroundImage: createEditorialPaperBgSvg('cover'),
+    elements: coverElements,
+  });
+
+  // =========================================================================
+  // CONTENT SLIDES (2 .. N-1)
+  // =========================================================================
+  const bgRotation: EditorialBgVariant[] = ['books', 'blueprint', 'botanical'];
+
+  slides.forEach((slide, idx) => {
+    const slideNum = idx + 2;
+    const rawLayout = slide.layout || 'editorial_diagram_split';
+    const secTag = toPlainText(slide.tag, loc.sectionTag(idx));
+    const secTitle = truncateText(toPlainText(slide.title, loc.sectionTitleFallback), 72);
+    const eyebrow = truncateText(
+      toPlainText(slide.questionPrompt || slide.subtitle || secTag),
+      92
+    );
+    const blocks = Array.isArray(slide.blocks) ? slide.blocks : [];
+
+    // Resolve normalized editorial layout
+    let layout = rawLayout;
+    if (layout === 'three_columns' || layout === 'steps') {
+      layout = 'editorial_pillars_3';
+    } else if (layout === 'grid_2x2' || layout === 'case_analysis') {
+      layout = blocks.length >= 6 ? 'editorial_matrix_3x2' : 'editorial_grid_plus_stack';
+    } else if (layout === 'timeline' || layout === 'schedule') {
+      layout = 'editorial_pillars_3';
+    } else if (layout === 'highlight_note' || layout === 'split_image_right' || layout === 'split_image_left') {
+      layout = 'editorial_diagram_split';
+    }
+
+    const els: CanvasElement[] = [
+      ...makeChrome(`${secTag} · ${toPlainText(slide.subtitle, subjectLabel)}`, slideNum),
+      {
+        id: uid('txt'),
+        type: 'text',
+        x: 36,
+        y: 48,
+        width: 888,
+        height: 18,
+        text: eyebrow,
+        fontFamily: sansFont,
+        fontSize: 11.5,
+        fontWeight: 'bold',
+        color: cobaltBlue,
+      },
+      {
+        id: uid('txt'),
+        type: 'text',
+        x: 36,
+        y: 68,
+        width: 888,
+        height: 36,
+        text: secTitle,
+        fontFamily: serifFont,
+        fontSize: secTitle.length > 56 ? 20 : 23,
+        fontWeight: 'bold',
+        color: inkDark,
+      },
+    ];
+
+    if (layout === 'table' && Array.isArray(slide.tableHeaders) && slide.tableHeaders.length >= 2) {
+      const headers = slide.tableHeaders.slice(0, 3);
+      const rows = (Array.isArray(slide.tableRows) ? slide.tableRows : []).slice(0, 5);
+      els.push({
+        id: uid('rect'),
+        type: 'rect',
+        x: 36,
+        y: 116,
+        width: 888,
+        height: 366,
+        fill: '#FFFFFF',
+        stroke: cardBorder,
+        strokeWidth: 1,
+        borderRadius: 10,
+      });
+
+      const colXs = [54, 258, 590];
+      const colWs = [190, 316, 314];
+      const headerColors = [inkDark, cobaltBlue, terracotta];
+
+      headers.forEach((h, cIdx) => {
+        els.push({
+          id: uid('txt'),
+          type: 'text',
+          x: colXs[cIdx] ?? 54 + cIdx * 290,
+          y: 132,
+          width: colWs[cIdx] ?? 270,
+          height: 24,
+          text: truncateText(h, 34),
+          fontFamily: sansFont,
+          fontSize: 13,
+          fontWeight: 'bold',
+          color: headerColors[cIdx] || inkDark,
+        });
+      });
+
+      els.push({
+        id: uid('rect'),
+        type: 'rect',
+        x: 36,
+        y: 168,
+        width: 888,
+        height: 1,
+        fill: cardBorder,
+        stroke: 'transparent',
+        strokeWidth: 0,
+      });
+
+      const rowH = Math.min(62, Math.floor(306 / Math.max(1, rows.length)));
+      rows.forEach((r, rIdx) => {
+        const ry = 176 + rIdx * rowH;
+        if (rIdx > 0) {
+          els.push({
+            id: uid('rect'),
+            type: 'rect',
+            x: 54,
+            y: ry - 4,
+            width: 852,
+            height: 1,
+            fill: dividerColor,
+            stroke: 'transparent',
+            strokeWidth: 0,
+          });
+        }
+        headers.forEach((_, cIdx) => {
+          const cellVal = toPlainText(r[cIdx], '—');
+          els.push({
+            id: uid('txt'),
+            type: 'text',
+            x: colXs[cIdx] ?? 54 + cIdx * 290,
+            y: ry + 6,
+            width: colWs[cIdx] ?? 270,
+            height: rowH - 12,
+            text: truncateText(cellVal, cIdx === 0 ? 34 : 96),
+            fontFamily: sansFont,
+            fontSize: 12,
+            fontWeight: cIdx === 0 ? 'bold' : 'normal',
+            color: cIdx === 0 ? inkDark : bodySlate,
+            lineHeight: 1.35,
+          });
+        });
+      });
+    } else if (layout === 'editorial_pillars_3') {
+      const colW = 284;
+      const gap = 18;
+      const tagColors = [cobaltBlue, terracotta, emeraldTeal];
+
+      for (let i = 0; i < 3; i += 1) {
+        const blk = blocks[i] || {
+          heading: `${loc.sectionTitleFallback} ${i + 1}`,
+          body: '',
+          badge: '',
+        };
+        const cx = 36 + i * (colW + gap);
+        const isHighlighted = i === 2;
+        els.push(
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: cx,
+            y: 116,
+            width: colW,
+            height: 368,
+            fill: isHighlighted ? iceBlueFill : '#FFFFFF',
+            stroke: isHighlighted ? iceBlueStroke : cardBorder,
+            strokeWidth: 1,
+            borderRadius: 10,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + 18,
+            y: 134,
+            width: colW - 36,
+            height: 20,
+            text: truncateText(
+              `0${i + 1} · ${toPlainText(blk.badge || secTag)}`,
+              34
+            ),
+            fontFamily: monoFont,
+            fontSize: 11,
+            fontWeight: 'bold',
+            color: tagColors[i],
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + 18,
+            y: 162,
+            width: colW - 36,
+            height: 32,
+            text: truncateText(blk.heading, 42),
+            fontFamily: sansFont,
+            fontSize: 15,
+            fontWeight: 'bold',
+            color: inkDark,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + 18,
+            y: 198,
+            width: colW - 36,
+            height: 152,
+            text: truncateText(blk.body, 220),
+            fontFamily: sansFont,
+            fontSize: 12.5,
+            color: bodySlate,
+            lineHeight: 1.45,
+          },
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: cx + 18,
+            y: 366,
+            width: colW - 36,
+            height: 98,
+            fill: isHighlighted ? '#FFFFFF' : '#F8FAFC',
+            stroke: dividerColor,
+            strokeWidth: 1,
+            borderRadius: 6,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + 28,
+            y: 378,
+            width: colW - 56,
+            height: 76,
+            text: truncateText(
+              toPlainText(
+                slide.extraNotes?.[i] ||
+                  blk.badge ||
+                  slide.footerCallout ||
+                  blk.heading
+              ),
+              115
+            ),
+            fontFamily: serifFont,
+            fontSize: 12.5,
+            fontStyle: 'italic',
+            color: inkDark,
+            lineHeight: 1.38,
+          }
+        );
+      }
+    } else if (layout === 'editorial_matrix_3x2') {
+      const cardW = 284;
+      const cardH = 174;
+      const gapX = 18;
+      const gapY = 18;
+      const items = blocks.slice(0, 6);
+      while (items.length < 6) {
+        items.push({
+          heading: `${loc.sectionTitleFallback} ${items.length + 1}`,
+          body: slide.footerCallout || '',
+          badge: '',
+        });
+      }
+
+      items.forEach((blk, bIdx) => {
+        const col = bIdx % 3;
+        const row = Math.floor(bIdx / 3);
+        const cx = 36 + col * (cardW + gapX);
+        const cy = 116 + row * (cardH + gapY);
+        els.push(
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: cx,
+            y: cy,
+            width: cardW,
+            height: cardH,
+            fill: '#FFFFFF',
+            stroke: cardBorder,
+            strokeWidth: 1,
+            borderRadius: 10,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + 16,
+            y: cy + 14,
+            width: cardW - 64,
+            height: 22,
+            text: truncateText(blk.heading, 30),
+            fontFamily: sansFont,
+            fontSize: 13.5,
+            fontWeight: 'bold',
+            color: inkDark,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + cardW - 48,
+            y: cy + 14,
+            width: 32,
+            height: 20,
+            text: `0${bIdx + 1}`,
+            fontFamily: monoFont,
+            fontSize: 12,
+            fontWeight: 'bold',
+            color: cobaltBlue,
+            textAlign: 'right',
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + 16,
+            y: cy + 44,
+            width: cardW - 32,
+            height: 76,
+            text: truncateText(blk.body, 128),
+            fontFamily: sansFont,
+            fontSize: 12,
+            color: bodySlate,
+            lineHeight: 1.4,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + 16,
+            y: cy + 130,
+            width: cardW - 32,
+            height: 32,
+            text: truncateText(toPlainText(blk.badge || slide.footerCallout || ''), 56),
+            fontFamily: serifFont,
+            fontSize: 12,
+            fontStyle: 'italic',
+            color: inkDark,
+          }
+        );
+      });
+    } else if (layout === 'editorial_grid_plus_stack') {
+      const leftW = 246;
+      const leftH = 174;
+      const leftItems = blocks.slice(0, 4);
+      const rightItems = blocks.slice(4, 7);
+
+      for (let i = 0; i < 4; i += 1) {
+        const blk = leftItems[i] || {
+          heading: `${loc.sectionTitleFallback} ${i + 1}`,
+          body: '',
+          badge: '',
+        };
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const cx = 36 + col * (leftW + 16);
+        const cy = 116 + row * (leftH + 18);
+        els.push(
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: cx,
+            y: cy,
+            width: leftW,
+            height: leftH,
+            fill: '#FFFFFF',
+            stroke: cardBorder,
+            strokeWidth: 1,
+            borderRadius: 10,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + 16,
+            y: cy + 14,
+            width: leftW - 32,
+            height: 18,
+            text: truncateText(
+              `0${i + 1} · ${toPlainText(blk.badge || secTag)}`,
+              30
+            ),
+            fontFamily: monoFont,
+            fontSize: 10.5,
+            fontWeight: 'bold',
+            color: cobaltBlue,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + 16,
+            y: cy + 38,
+            width: leftW - 32,
+            height: 26,
+            text: truncateText(blk.heading, 34),
+            fontFamily: sansFont,
+            fontSize: 13.5,
+            fontWeight: 'bold',
+            color: inkDark,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: cx + 16,
+            y: cy + 70,
+            width: leftW - 32,
+            height: 92,
+            text: truncateText(blk.body, 145),
+            fontFamily: sansFont,
+            fontSize: 12,
+            color: bodySlate,
+            lineHeight: 1.4,
+          }
+        );
+      }
+
+      // Right tall ice-blue stacked cards panel
+      els.push(
+        {
+          id: uid('rect'),
+          type: 'rect',
+          x: 564,
+          y: 116,
+          width: 360,
+          height: 366,
+          fill: iceBlueFill,
+          stroke: iceBlueStroke,
+          strokeWidth: 1.2,
+          borderRadius: 10,
+        },
+        {
+          id: uid('txt'),
+          type: 'text',
+          x: 584,
+          y: 134,
+          width: 320,
+          height: 22,
+          text: truncateText(slide.diagramHeader || loc.editorialDiagramDefault, 36),
+          fontFamily: sansFont,
+          fontSize: 13.5,
+          fontWeight: 'bold',
+          color: cobaltBlue,
+        }
+      );
+
+      for (let rIdx = 0; rIdx < 3; rIdx += 1) {
+        const sBlk = rightItems[rIdx] || leftItems[rIdx] || blocks[0] || {
+          heading: `${loc.sectionTitleFallback} ${rIdx + 1}`,
+          body: '',
+        };
+        const sy = 168 + rIdx * 102;
+        els.push(
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: 584,
+            y: sy,
+            width: 320,
+            height: 90,
+            fill: '#FFFFFF',
+            stroke: cardBorder,
+            strokeWidth: 1,
+            borderRadius: 8,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: 600,
+            y: sy + 14,
+            width: 288,
+            height: 22,
+            text: truncateText(sBlk.heading, 38),
+            fontFamily: sansFont,
+            fontSize: 13,
+            fontWeight: 'bold',
+            color: inkDark,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: 600,
+            y: sy + 42,
+            width: 288,
+            height: 38,
+            text: truncateText(toPlainText(sBlk.badge || sBlk.body), 76),
+            fontFamily: serifFont,
+            fontSize: 12.5,
+            fontStyle: 'italic',
+            color: bodySlate,
+          }
+        );
+      }
+    } else if (layout === 'editorial_contrast_banner') {
+      const topCards = blocks.slice(0, 2);
+      const bottomTests = blocks.slice(2, 5);
+      const topTagColors = [emeraldTeal, cobaltBlue];
+
+      topCards.forEach((blk, tIdx) => {
+        const tx = tIdx === 0 ? 36 : 489;
+        els.push(
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: tx,
+            y: 116,
+            width: 435,
+            height: 222,
+            fill: '#FFFFFF',
+            stroke: cardBorder,
+            strokeWidth: 1,
+            borderRadius: 10,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: tx + 20,
+            y: 132,
+            width: 395,
+            height: 18,
+            text: truncateText(toPlainText(blk.badge || secTag), 42),
+            fontFamily: monoFont,
+            fontSize: 11,
+            fontWeight: 'bold',
+            color: topTagColors[tIdx] || cobaltBlue,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: tx + 20,
+            y: 154,
+            width: 395,
+            height: 24,
+            text: truncateText(blk.heading, 48),
+            fontFamily: sansFont,
+            fontSize: 14,
+            fontWeight: 'bold',
+            color: inkDark,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: tx + 20,
+            y: 182,
+            width: 395,
+            height: 60,
+            text: truncateText(blk.body, 175),
+            fontFamily: sansFont,
+            fontSize: 12,
+            color: bodySlate,
+            lineHeight: 1.4,
+          },
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: tx + 20,
+            y: 250,
+            width: 395,
+            height: 70,
+            fill: '#F8FAFC',
+            stroke: dividerColor,
+            strokeWidth: 1,
+            borderRadius: 6,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: tx + 32,
+            y: 262,
+            width: 371,
+            height: 48,
+            text: truncateText(
+              toPlainText(slide.extraNotes?.[tIdx] || slide.footerCallout || blk.heading),
+              105
+            ),
+            fontFamily: serifFont,
+            fontSize: 12,
+            fontStyle: 'italic',
+            color: inkDark,
+            lineHeight: 1.38,
+          }
+        );
+      });
+
+      // Bottom Full-width Ice-blue Banner
+      els.push({
+        id: uid('rect'),
+        type: 'rect',
+        x: 36,
+        y: 354,
+        width: 888,
+        height: 130,
+        fill: iceBlueFill,
+        stroke: iceBlueStroke,
+        strokeWidth: 1.2,
+        borderRadius: 10,
+      });
+
+      const testItems = bottomTests.length > 0 ? bottomTests : blocks.slice(0, 3);
+      testItems.slice(0, 3).forEach((tBlk, bIdx) => {
+        const bx = 56 + bIdx * 288;
+        els.push(
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: bx,
+            y: 372,
+            width: 264,
+            height: 20,
+            text: truncateText(tBlk.heading, 34),
+            fontFamily: monoFont,
+            fontSize: 11.5,
+            fontWeight: 'bold',
+            color: cobaltBlue,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: bx,
+            y: 398,
+            width: 264,
+            height: 72,
+            text: truncateText(tBlk.body, 145),
+            fontFamily: sansFont,
+            fontSize: 12,
+            color: bodySlate,
+            lineHeight: 1.4,
+          }
+        );
+      });
+    } else {
+      // DEFAULT & 'editorial_diagram_split': Left Top Definition + Left 2 Cards + Right Ice-Blue Diagram
+      const defBlk = blocks[0] || { heading: secTitle, body: subtitleText };
+      const sub1 = blocks[1] || { heading: `1. ${loc.sectionTitleFallback}`, body: '', badge: '' };
+      const sub2 = blocks[2] || { heading: `2. ${loc.sectionTitleFallback}`, body: '', badge: '' };
+
+      els.push(
+        {
+          id: uid('rect'),
+          type: 'rect',
+          x: 36,
+          y: 114,
+          width: 486,
+          height: 154,
+          fill: '#FFFFFF',
+          stroke: cardBorder,
+          strokeWidth: 1,
+          borderRadius: 10,
+        },
+        {
+          id: uid('txt'),
+          type: 'text',
+          x: 56,
+          y: 130,
+          width: 446,
+          height: 22,
+          text: truncateText(defBlk.heading, 50),
+          fontFamily: sansFont,
+          fontSize: 13.5,
+          fontWeight: 'bold',
+          color: inkDark,
+        },
+        {
+          id: uid('txt'),
+          type: 'text',
+          x: 56,
+          y: 158,
+          width: 446,
+          height: 98,
+          text: truncateText(defBlk.body, 250),
+          fontFamily: sansFont,
+          fontSize: 12.5,
+          color: bodySlate,
+          lineHeight: 1.45,
+        }
+      );
+
+      [sub1, sub2].forEach((sb, sIdx) => {
+        const sx = sIdx === 0 ? 36 : 287;
+        const sColor = sIdx === 0 ? cobaltBlue : terracotta;
+        els.push(
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: sx,
+            y: 282,
+            width: 235,
+            height: 202,
+            fill: '#FFFFFF',
+            stroke: cardBorder,
+            strokeWidth: 1,
+            borderRadius: 10,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: sx + 16,
+            y: 298,
+            width: 203,
+            height: 22,
+            text: truncateText(sb.heading, 28),
+            fontFamily: sansFont,
+            fontSize: 13,
+            fontWeight: 'bold',
+            color: sColor,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: sx + 16,
+            y: 326,
+            width: 203,
+            height: 82,
+            text: truncateText(sb.body, 128),
+            fontFamily: sansFont,
+            fontSize: 11.5,
+            color: bodySlate,
+            lineHeight: 1.4,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: sx + 16,
+            y: 414,
+            width: 203,
+            height: 58,
+            text: truncateText(toPlainText(sb.badge || slide.extraNotes?.[sIdx] || ''), 72),
+            fontFamily: serifFont,
+            fontSize: 12.5,
+            fontStyle: 'italic',
+            color: inkDark,
+            lineHeight: 1.35,
+          }
+        );
+      });
+
+      // Right tall Ice-Blue Structural Diagram Panel
+      els.push(
+        {
+          id: uid('rect'),
+          type: 'rect',
+          x: 540,
+          y: 114,
+          width: 384,
+          height: 370,
+          fill: iceBlueFill,
+          stroke: iceBlueStroke,
+          strokeWidth: 1.2,
+          borderRadius: 10,
+        },
+        {
+          id: uid('txt'),
+          type: 'text',
+          x: 562,
+          y: 132,
+          width: 340,
+          height: 20,
+          text: truncateText(slide.diagramHeader || loc.editorialDiagramDefault, 42),
+          fontFamily: monoFont,
+          fontSize: 11.5,
+          fontWeight: 'bold',
+          color: cobaltBlue,
+        },
+        {
+          id: uid('rect'),
+          type: 'rect',
+          x: 562,
+          y: 166,
+          width: 340,
+          height: 112,
+          fill: '#FFFFFF',
+          stroke: cardBorder,
+          strokeWidth: 1,
+          borderRadius: 8,
+        }
+      );
+
+      if (slide.diagramLeft && slide.diagramRight) {
+        els.push(
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: 582,
+            y: 194,
+            width: 130,
+            height: 56,
+            fill: '#EFF6FF',
+            stroke: '#93C5FD',
+            strokeWidth: 1.2,
+            borderRadius: 8,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: 588,
+            y: 212,
+            width: 118,
+            height: 24,
+            text: truncateText(slide.diagramLeft, 20),
+            fontFamily: monoFont,
+            fontSize: 11,
+            fontWeight: 'bold',
+            color: cobaltBlue,
+            textAlign: 'center',
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: 716,
+            y: 210,
+            width: 32,
+            height: 24,
+            text: '↔',
+            fontFamily: sansFont,
+            fontSize: 16,
+            fontWeight: 'bold',
+            color: mutedSlate,
+            textAlign: 'center',
+          },
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: 752,
+            y: 194,
+            width: 130,
+            height: 56,
+            fill: '#FFFBEB',
+            stroke: '#FCD34D',
+            strokeWidth: 1.2,
+            borderRadius: 8,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: 758,
+            y: 212,
+            width: 118,
+            height: 24,
+            text: truncateText(slide.diagramRight, 20),
+            fontFamily: monoFont,
+            fontSize: 11,
+            fontWeight: 'bold',
+            color: terracotta,
+            textAlign: 'center',
+          }
+        );
+      } else {
+        const singleBoxText =
+          toPlainText(slide.diagramLeft || slide.footerCallout || secTitle);
+        els.push(
+          {
+            id: uid('rect'),
+            type: 'rect',
+            x: 598,
+            y: 190,
+            width: 268,
+            height: 44,
+            fill: '#F8FAFC',
+            stroke: '#93C5FD',
+            strokeWidth: 1.2,
+            borderRadius: 8,
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: 608,
+            y: 202,
+            width: 248,
+            height: 22,
+            text: truncateText(`[ ${singleBoxText} ]`, 32),
+            fontFamily: monoFont,
+            fontSize: 12,
+            fontWeight: 'bold',
+            color: inkDark,
+            textAlign: 'center',
+          },
+          {
+            id: uid('txt'),
+            type: 'text',
+            x: 582,
+            y: 246,
+            width: 300,
+            height: 20,
+            text: truncateText(toPlainText(slide.diagramRight || slide.subtitle || ''), 48),
+            fontFamily: sansFont,
+            fontSize: 11,
+            color: mutedSlate,
+            textAlign: 'center',
+          }
+        );
+      }
+
+      const principleText = toPlainText(
+        slide.diagramPrinciple || slide.footerCallout || blocks[3]?.body || defBlk.body
+      );
+      els.push({
+        id: uid('txt'),
+        type: 'text',
+        x: 562,
+        y: 298,
+        width: 340,
+        height: 168,
+        text: truncateText(
+          slide.extraNotes && slide.extraNotes.length > 0
+            ? `${principleText}\n\n${slide.extraNotes.map((n) => `• ${n}`).join('\n')}`
+            : principleText,
+          310
+        ),
+        fontFamily: sansFont,
+        fontSize: 12.5,
+        color: bodySlate,
+        lineHeight: 1.48,
+      });
+    }
+
+    pages.push({
+      id: uid('ed_slide'),
+      title: truncateText(secTitle, 24),
+      background: '#FAF8F2',
+      backgroundImage: createEditorialPaperBgSvg(bgRotation[idx % bgRotation.length]),
+      elements: els,
+    });
+  });
+
+  // =========================================================================
+  // FINAL SLIDE: SYNTHESIS & 2x2 CLASSIFICATION CHECK (Matches Page 11)
+  // =========================================================================
+  const finalSlideNum = totalPages;
+  const fallbackSynthesis: EditorialSynthesisItem[] = slides.slice(0, 4).map((s, sIdx) => ({
+    quote: `"${truncateText(toPlainText(s.blocks?.[0]?.badge || s.title), 54)}"`,
+    answer: `${loc.editorialAnswerPrefix} ${truncateText(toPlainText(s.tag || loc.sectionTag(sIdx)), 34)}`,
+    explanation: truncateText(
+      toPlainText(s.blocks?.[0]?.body || s.subtitle || loc.structureSub),
+      155
+    ),
+  }));
+  const quizCards = hasSynthesis
+    ? data.synthesisItems!.slice(0, 4)
+    : fallbackSynthesis;
+
+  const finalElements: CanvasElement[] = [
+    ...makeChrome(`${subjectLabel} · ${loc.editorialSummaryTab}`, finalSlideNum),
+    {
+      id: uid('txt'),
+      type: 'text',
+      x: 36,
+      y: 54,
+      width: 888,
+      height: 38,
+      text: truncateText(
+        toPlainText(data.synthesisTitle, loc.editorialSummaryTitle),
+        68
+      ),
+      fontFamily: serifFont,
+      fontSize: 25,
+      fontWeight: 'bold',
+      color: inkDark,
+    },
+  ];
+
+  quizCards.forEach((qc, qIdx) => {
+    const col = qIdx % 2;
+    const row = Math.floor(qIdx / 2);
+    const qx = 36 + col * 453;
+    const qy = 112 + row * 188;
+    const rawAns = toPlainText(qc.answer, '').trim();
+    const ansText = rawAns.toLowerCase().startsWith(loc.editorialAnswerPrefix.toLowerCase())
+      ? rawAns
+      : `${loc.editorialAnswerPrefix} ${rawAns}`;
+
+    finalElements.push(
+      {
+        id: uid('rect'),
+        type: 'rect',
+        x: qx,
+        y: qy,
+        width: 435,
+        height: 172,
+        fill: '#FFFFFF',
+        stroke: cardBorder,
+        strokeWidth: 1,
+        borderRadius: 10,
+      },
+      {
+        id: uid('txt'),
+        type: 'text',
+        x: qx + 20,
+        y: qy + 16,
+        width: 395,
+        height: 28,
+        text: truncateText(qc.quote, 64),
+        fontFamily: serifFont,
+        fontSize: 13.5,
+        fontStyle: 'italic',
+        color: inkDark,
+      },
+      {
+        id: uid('rect'),
+        type: 'rect',
+        x: qx + 20,
+        y: qy + 52,
+        width: Math.min(340, Math.max(180, ansText.length * 7.5 + 26)),
+        height: 28,
+        fill: '#ECFDF5',
+        stroke: '#10B981',
+        strokeWidth: 1.2,
+        borderRadius: 6,
+      },
+      {
+        id: uid('txt'),
+        type: 'text',
+        x: qx + 30,
+        y: qy + 57,
+        width: 325,
+        height: 20,
+        text: truncateText(ansText, 44),
+        fontFamily: sansFont,
+        fontSize: 11.5,
+        fontWeight: 'bold',
+        color: '#065F46',
+      },
+      {
+        id: uid('txt'),
+        type: 'text',
+        x: qx + 20,
+        y: qy + 92,
+        width: 395,
+        height: 68,
+        text: truncateText(qc.explanation, 165),
+        fontFamily: sansFont,
+        fontSize: 12,
+        color: bodySlate,
+        lineHeight: 1.42,
+      }
+    );
+  });
+
+  pages.push({
+    id: uid('ed_final'),
+    title: loc.editorialSummaryTab,
+    background: '#FAF8F2',
+    backgroundImage: createEditorialPaperBgSvg('cover'),
+    elements: finalElements,
   });
 
   return pages;

@@ -118,6 +118,7 @@ export interface OnlineGameRoom {
 
 export type AiServiceId =
   | 'academic_wave_pptx'
+  | 'academic_editorial_pptx'
   | 'white_card_pptx'
   | 'ai_canvas_design'
   | 'teacher_lesson_pack'
@@ -259,6 +260,7 @@ export interface ServicePricingConfig {
 export interface AppPricingSettings {
   services: {
     academic_wave_pptx: ServicePricingConfig;
+    academic_editorial_pptx?: ServicePricingConfig;
     white_card_pptx: ServicePricingConfig;
     ai_canvas_design: ServicePricingConfig;
     teacher_lesson_pack?: ServicePricingConfig;
